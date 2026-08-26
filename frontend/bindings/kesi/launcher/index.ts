@@ -11,5 +11,6 @@ export type {
     InstallResult,
     InstallStep,
     InstallationStatus,
-    SystemInfo
+    SystemInfo,
+    UninstallResult
 } from "./models.js";

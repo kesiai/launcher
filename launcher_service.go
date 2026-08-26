@@ -174,10 +174,107 @@ func (s *LauncherService) InstallSystem() (InstallResult, error) {
 	}, nil
 }
 
+// UninstallResult 卸载结果。
+type UninstallResult struct {
+	Success  bool   `json:"success"`
+	KeepData bool   `json:"keepData"`
+	Message  string `json:"message"`
+}
+
+// UninstallSystem 卸载系统。
+//
+// keepData 为 true 时保留系统数据（仅卸载程序）；false 时连同数据一起删除。
+//
+// TODO(mock): 当前为模拟卸载 —— 按步骤休眠并推送进度事件，
+// 最后清除本地安装状态。请替换为真实卸载逻辑：
+//   - 停止并摘除系统服务；
+//   - 删除安装目录 / 文件 / 注册项；
+//   - 按 keepData 决定是否删除数据目录。
+//
+// 进度事件契约：通过 "uninstall:progress" 事件推送 InstallProgress。
+func (s *LauncherService) UninstallSystem(keepData bool) (UninstallResult, error) {
+	steps := []InstallStep{
+		{ID: "stop", Title: "停止系统服务", Status: "pending", Message: "等待开始"},
+		{ID: "remove", Title: "卸载程序文件", Status: "pending", Message: "等待开始"},
+	}
+	if !keepData {
+		steps = append(steps, InstallStep{ID: "data", Title: "删除系统数据", Status: "pending", Message: "等待开始"})
+	}
+
+	emit := func(percent int, current, message string) {
+		application.Get().Event.Emit("uninstall:progress", InstallProgress{
+			Percent: percent,
+			Current: current,
+			Message: message,
+			Steps:   steps,
+		})
+	}
+	setStep := func(id, status, message string) {
+		for i := range steps {
+			if steps[i].ID == id {
+				steps[i].Status = status
+				steps[i].Message = message
+			}
+		}
+	}
+
+	// 步骤 1：停止系统服务（0% → 40%）
+	setStep("stop", "running", "正在停止系统服务…")
+	emit(10, "stop", steps[0].Message)
+	time.Sleep(700 * time.Millisecond)
+	setStep("stop", "done", "系统服务已停止")
+	emit(40, "stop", "系统服务已停止")
+
+	// 步骤 2：卸载程序文件（40% → 75%）
+	setStep("remove", "running", "正在删除程序文件…")
+	emit(50, "remove", steps[1].Message)
+	time.Sleep(900 * time.Millisecond)
+	setStep("remove", "done", "程序文件已删除")
+	emit(75, "remove", "程序文件已删除")
+
+	// 步骤 3（仅当不保留数据）：删除系统数据（75% → 100%）
+	if !keepData {
+		setStep("data", "running", "正在删除系统数据…")
+		emit(85, "data", steps[2].Message)
+		time.Sleep(800 * time.Millisecond)
+		setStep("data", "done", "系统数据已删除")
+	} else {
+		time.Sleep(400 * time.Millisecond)
+	}
+	emit(100, "remove", "卸载完成")
+
+	// 清除本地安装状态（无论是否保留数据，都标记为未安装）
+	if err := resetInstallationState(); err != nil {
+		return UninstallResult{}, fmt.Errorf("清除安装状态失败: %w", err)
+	}
+
+	// 系统窗口可能还开着，卸载后隐藏
+	if systemWindow != nil {
+		systemWindow.Hide()
+	}
+
+	message := "系统已卸载"
+	if keepData {
+		message += "（已保留系统数据）"
+	} else {
+		message += "（系统数据已删除）"
+	}
+	return UninstallResult{
+		Success:  true,
+		KeepData: keepData,
+		Message:  message,
+	}, nil
+}
+
 // EnterSystem 打开系统窗口（顶层加载系统页面，应用内展示，不跳出浏览器）。
 // 启动器窗口会隐藏，通过系统菜单栏托盘可随时返回。
 func (s *LauncherService) EnterSystem() error {
 	return EnterSystem()
+}
+
+// EnterOps 打开运维窗口（顶层加载运维页面，端口 13030），隐藏启动器窗口。
+func (s *LauncherService) EnterOps() error {
+	return EnterOps()
 }
 
 // QuitApp 退出启动器。

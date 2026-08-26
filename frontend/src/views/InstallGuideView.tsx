@@ -11,7 +11,7 @@ interface Props {
   onQuit: () => void;
 }
 
-function StepIcon({ status }: { status: string }) {
+export function StepIcon({ status }: { status: string }) {
   if (status === "done") return <CheckIcon size={12} />;
   if (status === "error") return <XIcon size={12} />;
   if (status === "running") return <span className="spinner" style={{ width: 11, height: 11 }} />;

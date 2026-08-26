@@ -17,6 +17,10 @@ const (
 	// SystemVersion 系统当前版本（安装成功后写入本地状态）
 	SystemVersion = "1.0.0"
 
+	// OpsURL 运维页面地址。
+	// 点击"打开运维"时，启动器在独立窗口（顶层加载）进入该地址。
+	OpsURL = "http://localhost:13030"
+
 	// LauncherVersion 启动器自身版本
 	LauncherVersion = "0.1.0"
 )
