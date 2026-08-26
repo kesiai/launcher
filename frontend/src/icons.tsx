@@ -1,8 +1,8 @@
 // 启动器 UI 图标集（内联 SVG，风格与 lucide 一致）
 
-type IconProps = { size?: number };
+type IconProps = { size?: number; style?: React.CSSProperties };
 
-function base(size: number) {
+function base(size: number, style?: React.CSSProperties) {
   return {
     width: size,
     height: size,
@@ -13,12 +13,13 @@ function base(size: number) {
     strokeLinecap: "round" as const,
     strokeLinejoin: "round" as const,
     "aria-hidden": true,
+    ...(style ? { style } : {}),
   };
 }
 
-export function RocketIcon({ size = 22 }: IconProps) {
+export function RocketIcon({ size = 22, style }: IconProps) {
   return (
-    <svg {...base(size)}>
+    <svg {...base(size, style)}>
       <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" />
       <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" />
       <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" />
@@ -27,26 +28,26 @@ export function RocketIcon({ size = 22 }: IconProps) {
   );
 }
 
-export function CheckIcon({ size = 14 }: IconProps) {
+export function CheckIcon({ size = 14, style }: IconProps) {
   return (
-    <svg {...base(size)} strokeWidth={3}>
+    <svg {...base(size, style)} strokeWidth={3}>
       <polyline points="20 6 9 17 4 12" />
     </svg>
   );
 }
 
-export function XIcon({ size = 14 }: IconProps) {
+export function XIcon({ size = 14, style }: IconProps) {
   return (
-    <svg {...base(size)} strokeWidth={3}>
+    <svg {...base(size, style)} strokeWidth={3}>
       <line x1="18" y1="6" x2="6" y2="18" />
       <line x1="6" y1="6" x2="18" y2="18" />
     </svg>
   );
 }
 
-export function ExternalLinkIcon({ size = 16 }: IconProps) {
+export function ExternalLinkIcon({ size = 16, style }: IconProps) {
   return (
-    <svg {...base(size)}>
+    <svg {...base(size, style)}>
       <path d="M15 3h6v6" />
       <path d="M10 14 21 3" />
       <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
@@ -54,9 +55,17 @@ export function ExternalLinkIcon({ size = 16 }: IconProps) {
   );
 }
 
-export function RefreshIcon({ size = 16 }: IconProps) {
+export function ChevronLeftIcon({ size = 16, style }: IconProps) {
   return (
-    <svg {...base(size)}>
+    <svg {...base(size, style)}>
+      <polyline points="15 18 9 12 15 6" />
+    </svg>
+  );
+}
+
+export function RefreshIcon({ size = 16, style }: IconProps) {
+  return (
+    <svg {...base(size, style)}>
       <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
       <path d="M21 3v5h-5" />
       <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
@@ -65,18 +74,18 @@ export function RefreshIcon({ size = 16 }: IconProps) {
   );
 }
 
-export function PowerIcon({ size = 16 }: IconProps) {
+export function PowerIcon({ size = 16, style }: IconProps) {
   return (
-    <svg {...base(size)}>
+    <svg {...base(size, style)}>
       <path d="M12 2v10" />
       <path d="M18.4 6.6a9 9 0 1 1-12.77.04" />
     </svg>
   );
 }
 
-export function GlobeIcon({ size = 16 }: IconProps) {
+export function GlobeIcon({ size = 16, style }: IconProps) {
   return (
-    <svg {...base(size)}>
+    <svg {...base(size, style)}>
       <circle cx="12" cy="12" r="10" />
       <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
       <path d="M2 12h20" />
@@ -84,9 +93,9 @@ export function GlobeIcon({ size = 16 }: IconProps) {
   );
 }
 
-export function InfoIcon({ size = 16 }: IconProps) {
+export function InfoIcon({ size = 16, style }: IconProps) {
   return (
-    <svg {...base(size)}>
+    <svg {...base(size, style)}>
       <circle cx="12" cy="12" r="10" />
       <path d="M12 16v-4" />
       <path d="M12 8h.01" />
@@ -94,9 +103,9 @@ export function InfoIcon({ size = 16 }: IconProps) {
   );
 }
 
-export function AlertIcon({ size = 16 }: IconProps) {
+export function AlertIcon({ size = 16, style }: IconProps) {
   return (
-    <svg {...base(size)}>
+    <svg {...base(size, style)}>
       <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
       <path d="M12 9v4" />
       <path d="M12 17h.01" />

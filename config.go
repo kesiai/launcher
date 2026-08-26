@@ -10,8 +10,9 @@ const (
 	SystemDescription = "基于 Web 的企业软件系统"
 
 	// SystemURL 系统页面地址。
-	// 已安装时，启动器会打开该地址直达系统页面。
-	SystemURL = "http://127.0.0.1:8080"
+	// 已安装时，启动器会在应用内（webview）直接进入该地址；
+	// 安装完成后点击"打开系统"同样在应用内打开。
+	SystemURL = "http://localhost:5173"
 
 	// SystemVersion 系统当前版本（安装成功后写入本地状态）
 	SystemVersion = "1.0.0"

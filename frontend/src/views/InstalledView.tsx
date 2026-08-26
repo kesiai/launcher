@@ -3,13 +3,12 @@ import { ExternalLinkIcon, GlobeIcon, PowerIcon, RefreshIcon } from "../icons";
 
 interface Props {
   info: SystemInfo;
-  opened: boolean;
-  onOpen: () => void;
+  onEnter: () => void;
   onRecheck: () => void;
   onQuit: () => void;
 }
 
-export default function InstalledView({ info, opened, onOpen, onRecheck, onQuit }: Props) {
+export default function InstalledView({ info, onEnter, onRecheck, onQuit }: Props) {
   return (
     <>
       <div className="brand-row">
@@ -24,22 +23,19 @@ export default function InstalledView({ info, opened, onOpen, onRecheck, onQuit 
 
       <p className="desc">{info.description}</p>
 
-      <div className="url-pill" title={info.url}>
+      <button className="url-pill url-pill-btn" title="点击在应用内打开系统" onClick={onEnter}>
         <GlobeIcon size={14} />
         <span>{info.url}</span>
-      </div>
+        <ExternalLinkIcon size={13} style={{ marginLeft: "auto", opacity: 0.7 }} />
+      </button>
 
       <p className="message-line">
         <ExternalLinkIcon size={15} />
-        <span>
-          {opened
-            ? "系统已在默认浏览器中打开，如有需要可再次打开。"
-            : "正在打开系统页面…"}
-        </span>
+        <span>系统将直接在启动器内打开，无需跳出到浏览器。</span>
       </p>
 
       <div className="actions">
-        <button className="btn btn-primary" onClick={onOpen} disabled={!opened}>
+        <button className="btn btn-primary" onClick={onEnter}>
           <ExternalLinkIcon size={15} />
           打开系统
         </button>

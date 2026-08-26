@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Events } from "@wailsio/runtime";
 import {
   LauncherService,
@@ -11,11 +11,13 @@ import { CheckIcon, PowerIcon, RefreshIcon, RocketIcon, ExternalLinkIcon } from 
 import InstalledView from "./views/InstalledView";
 import InstallGuideView from "./views/InstallGuideView";
 import ResultView from "./views/ResultView";
+import SystemView from "./views/SystemView";
 
 // 视图状态机
 type Phase =
   | { kind: "loading" }
-  | { kind: "installed"; opened: boolean }
+  | { kind: "installed" }
+  | { kind: "system"; url: string; ts: number }
   | { kind: "guide"; installing: boolean; steps: InstallStep[]; percent: number; message: string }
   | { kind: "done"; result: InstallResult }
   | { kind: "error"; title: string; message: string; retry: () => void };
@@ -35,11 +37,10 @@ function errMsg(e: unknown): string {
 function App() {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [info, setInfo] = useState<SystemInfo | null>(null);
-  const openedRef = useRef(false);
 
-  // 启动检查：安装状态 + 系统信息
-  const boot = useCallback(async () => {
-    openedRef.current = false;
+  // 启动检查：安装状态 + 系统信息。
+  // autoEnter=true（启动时）：已安装则直接进入系统视图；否则进入"已安装"落地页。
+  const boot = useCallback(async (autoEnter = false) => {
     setPhase({ kind: "loading" });
     try {
       const [status, sysInfo] = await Promise.all([
@@ -48,7 +49,11 @@ function App() {
       ]);
       setInfo(sysInfo);
       if (status.installed) {
-        setPhase({ kind: "installed", opened: false });
+        if (autoEnter) {
+          setPhase({ kind: "system", url: sysInfo.url, ts: Date.now() });
+        } else {
+          setPhase({ kind: "installed" });
+        }
       } else {
         setPhase({
           kind: "guide",
@@ -63,12 +68,17 @@ function App() {
         kind: "error",
         title: "检查失败",
         message: errMsg(e),
-        retry: () => void boot(),
+        retry: () => void boot(autoEnter),
       });
     }
   }, []);
 
-  // 订阅安装进度事件 + 启动检查
+  // 启动时执行检查（已安装 → 直接进入系统）
+  useEffect(() => {
+    void boot(true);
+  }, [boot]);
+
+  // 订阅安装进度事件
   useEffect(() => {
     const off = Events.On("install:progress", (e: { data: InstallProgress }) => {
       const p = e.data;
@@ -78,24 +88,21 @@ function App() {
           : prev
       );
     });
-    void boot();
     return off;
-  }, [boot]);
+  }, []);
 
-  // 已安装：短暂停留后自动打开系统页面
+  // 订阅托盘菜单事件（菜单栏图标，见 main.go setupSystemTray）：
+  //   launcher:home → 返回启动器界面
+  //   system:reload → 重新加载系统页面（通过更新 ts 重挂载 SystemView）
   useEffect(() => {
-    if (phase.kind !== "installed" || phase.opened || openedRef.current) return;
-    openedRef.current = true;
-    const t = setTimeout(async () => {
-      try {
-        await LauncherService.OpenSystemPage();
-      } catch {
-        // 打开失败不阻断，页面上仍可手动重试
-      }
-      setPhase({ kind: "installed", opened: true });
-    }, 1200);
-    return () => clearTimeout(t);
-  }, [phase]);
+    const offs = [
+      Events.On("launcher:home", () => void boot(false)),
+      Events.On("system:reload", () =>
+        setPhase((prev) => (prev.kind === "system" ? { ...prev, ts: Date.now() } : prev))
+      ),
+    ];
+    return () => offs.forEach((off) => off());
+  }, [boot]);
 
   const startInstall = useCallback(async () => {
     setPhase((prev) => (prev.kind === "guide" ? { ...prev, installing: true } : prev));
@@ -111,18 +118,24 @@ function App() {
               message: errMsg(e),
               retry: () => setPhase({ ...prev, installing: false }),
             }
-          : { kind: "error", title: "安装失败", message: errMsg(e), retry: () => void boot() }
+          : { kind: "error", title: "安装失败", message: errMsg(e), retry: () => void boot(true) }
       );
     }
   }, [boot]);
 
-  const openSystem = useCallback(() => {
-    void LauncherService.OpenSystemPage().catch(console.error);
-  }, []);
+  // 应用内进入系统视图（iframe 加载系统页面，不跳出浏览器）
+  const enterSystem = useCallback(() => {
+    if (info) setPhase({ kind: "system", url: info.url, ts: Date.now() });
+  }, [info]);
 
   const quit = useCallback(() => {
     void LauncherService.QuitApp().catch(console.error);
   }, []);
+
+  // 全屏系统视图：启动器 UI 不渲染；返回/刷新通过托盘菜单
+  if (phase.kind === "system") {
+    return <SystemView key={phase.ts} url={phase.url} onBack={() => void boot(false)} />;
+  }
 
   return (
     <div className="app">
@@ -152,9 +165,8 @@ function App() {
         {phase.kind === "installed" && info && (
           <InstalledView
             info={info}
-            opened={phase.opened}
-            onOpen={openSystem}
-            onRecheck={() => void boot()}
+            onEnter={enterSystem}
+            onRecheck={() => void boot(false)}
             onQuit={quit}
           />
         )}
@@ -179,7 +191,7 @@ function App() {
             version={phase.result.version}
             info={info}
             actions={[
-              { label: "打开系统", icon: <ExternalLinkIcon size={15} />, onClick: openSystem, primary: true },
+              { label: "打开系统", icon: <ExternalLinkIcon size={15} />, onClick: enterSystem, primary: true },
               { label: "退出", icon: <PowerIcon size={15} />, onClick: quit },
             ]}
           />

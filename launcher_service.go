@@ -76,7 +76,7 @@ func (s *LauncherService) CheckInstallation() (InstallationStatus, error) {
 		CheckedAt:   time.Now().Format(time.RFC3339),
 	}
 	if state.Installed {
-		status.Message = "检测到系统已安装，正在为您打开系统页面…"
+		status.Message = "检测到系统已安装，正在进入系统…"
 	} else {
 		status.Message = "检测到系统尚未安装，请根据引导完成安装。"
 	}
@@ -172,11 +172,6 @@ func (s *LauncherService) InstallSystem() (InstallResult, error) {
 		Version: SystemVersion,
 		Message: "系统安装成功！",
 	}, nil
-}
-
-// OpenSystemPage 在系统默认浏览器中打开系统页面。
-func (s *LauncherService) OpenSystemPage() error {
-	return application.Get().Browser.OpenURL(SystemURL)
 }
 
 // QuitApp 退出启动器。

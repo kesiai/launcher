@@ -13,6 +13,8 @@ declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
             "install:progress": main$0.InstallProgress;
+            "launcher:home": void;
+            "system:reload": void;
         }
     }
 }

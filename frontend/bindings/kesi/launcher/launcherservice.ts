@@ -48,13 +48,6 @@ export function InstallSystem(): $CancellablePromise<$models.InstallResult> {
 }
 
 /**
- * OpenSystemPage 在系统默认浏览器中打开系统页面。
- */
-export function OpenSystemPage(): $CancellablePromise<void> {
-    return $Call.ByID(3853721527);
-}
-
-/**
  * QuitApp 退出启动器。
  */
 export function QuitApp(): $CancellablePromise<void> {
