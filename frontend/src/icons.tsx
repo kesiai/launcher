@@ -55,14 +55,6 @@ export function ExternalLinkIcon({ size = 16, style }: IconProps) {
   );
 }
 
-export function ChevronLeftIcon({ size = 16, style }: IconProps) {
-  return (
-    <svg {...base(size, style)}>
-      <polyline points="15 18 9 12 15 6" />
-    </svg>
-  );
-}
-
 export function RefreshIcon({ size = 16, style }: IconProps) {
   return (
     <svg {...base(size, style)}>

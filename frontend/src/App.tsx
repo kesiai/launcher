@@ -11,13 +11,11 @@ import { CheckIcon, PowerIcon, RefreshIcon, RocketIcon, ExternalLinkIcon } from 
 import InstalledView from "./views/InstalledView";
 import InstallGuideView from "./views/InstallGuideView";
 import ResultView from "./views/ResultView";
-import SystemView from "./views/SystemView";
 
 // 视图状态机
 type Phase =
   | { kind: "loading" }
   | { kind: "installed" }
-  | { kind: "system"; url: string; ts: number }
   | { kind: "guide"; installing: boolean; steps: InstallStep[]; percent: number; message: string }
   | { kind: "done"; result: InstallResult }
   | { kind: "error"; title: string; message: string; retry: () => void };
@@ -39,7 +37,7 @@ function App() {
   const [info, setInfo] = useState<SystemInfo | null>(null);
 
   // 启动检查：安装状态 + 系统信息。
-  // autoEnter=true（启动时）：已安装则直接进入系统视图；否则进入"已安装"落地页。
+  // autoEnter=true（启动时）：已安装则直接进入系统（打开系统窗口）；否则进入"已安装"落地页。
   const boot = useCallback(async (autoEnter = false) => {
     setPhase({ kind: "loading" });
     try {
@@ -49,10 +47,10 @@ function App() {
       ]);
       setInfo(sysInfo);
       if (status.installed) {
+        setPhase({ kind: "installed" });
         if (autoEnter) {
-          setPhase({ kind: "system", url: sysInfo.url, ts: Date.now() });
-        } else {
-          setPhase({ kind: "installed" });
+          // 打开系统窗口（顶层加载系统页面，localStorage 等可持久化），启动器窗口隐藏
+          void LauncherService.EnterSystem().catch(console.error);
         }
       } else {
         setPhase({
@@ -91,19 +89,6 @@ function App() {
     return off;
   }, []);
 
-  // 订阅托盘菜单事件（菜单栏图标，见 main.go setupSystemTray）：
-  //   launcher:home → 返回启动器界面
-  //   system:reload → 重新加载系统页面（通过更新 ts 重挂载 SystemView）
-  useEffect(() => {
-    const offs = [
-      Events.On("launcher:home", () => void boot(false)),
-      Events.On("system:reload", () =>
-        setPhase((prev) => (prev.kind === "system" ? { ...prev, ts: Date.now() } : prev))
-      ),
-    ];
-    return () => offs.forEach((off) => off());
-  }, [boot]);
-
   const startInstall = useCallback(async () => {
     setPhase((prev) => (prev.kind === "guide" ? { ...prev, installing: true } : prev));
     try {
@@ -123,19 +108,15 @@ function App() {
     }
   }, [boot]);
 
-  // 应用内进入系统视图（iframe 加载系统页面，不跳出浏览器）
+  // 打开系统：后端打开系统窗口（顶层加载系统页面，应用内展示，不跳出浏览器），
+  // 启动器窗口随之隐藏，通过系统菜单栏托盘可随时返回。
   const enterSystem = useCallback(() => {
-    if (info) setPhase({ kind: "system", url: info.url, ts: Date.now() });
-  }, [info]);
+    void LauncherService.EnterSystem().catch(console.error);
+  }, []);
 
   const quit = useCallback(() => {
     void LauncherService.QuitApp().catch(console.error);
   }, []);
-
-  // 全屏系统视图：启动器 UI 不渲染；返回/刷新通过托盘菜单
-  if (phase.kind === "system") {
-    return <SystemView key={phase.ts} url={phase.url} onBack={() => void boot(false)} />;
-  }
 
   return (
     <div className="app">

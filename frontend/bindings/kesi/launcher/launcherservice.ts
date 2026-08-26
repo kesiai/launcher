@@ -25,6 +25,14 @@ export function CheckInstallation(): $CancellablePromise<$models.InstallationSta
 }
 
 /**
+ * EnterSystem 打开系统窗口（顶层加载系统页面，应用内展示，不跳出浏览器）。
+ * 启动器窗口会隐藏，通过系统菜单栏托盘可随时返回。
+ */
+export function EnterSystem(): $CancellablePromise<void> {
+    return $Call.ByID(2616757944);
+}
+
+/**
  * GetSystemInfo 返回系统信息。
  */
 export function GetSystemInfo(): $CancellablePromise<$models.SystemInfo> {

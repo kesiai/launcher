@@ -174,6 +174,12 @@ func (s *LauncherService) InstallSystem() (InstallResult, error) {
 	}, nil
 }
 
+// EnterSystem 打开系统窗口（顶层加载系统页面，应用内展示，不跳出浏览器）。
+// 启动器窗口会隐藏，通过系统菜单栏托盘可随时返回。
+func (s *LauncherService) EnterSystem() error {
+	return EnterSystem()
+}
+
 // QuitApp 退出启动器。
 func (s *LauncherService) QuitApp() error {
 	application.Get().Quit()

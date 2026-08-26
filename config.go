@@ -10,7 +10,7 @@ const (
 	SystemDescription = "基于 Web 的企业软件系统"
 
 	// SystemURL 系统页面地址。
-	// 已安装时，启动器会在应用内（webview）直接进入该地址；
+	// 已安装时，启动器会在独立窗口（顶层加载）进入该地址；
 	// 安装完成后点击"打开系统"同样在应用内打开。
 	SystemURL = "http://localhost:5173"
 
