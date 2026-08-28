@@ -25,13 +25,6 @@ export function CheckInstallation(): $CancellablePromise<$models.InstallationSta
 }
 
 /**
- * EnterOps 打开运维窗口（顶层加载运维页面，端口 13030），隐藏启动器窗口。
- */
-export function EnterOps(): $CancellablePromise<void> {
-    return $Call.ByID(1820160671);
-}
-
-/**
  * EnterSystem 打开系统窗口（顶层加载系统页面，应用内展示，不跳出浏览器）。
  * 启动器窗口会隐藏，通过系统菜单栏托盘可随时返回。
  */
@@ -48,18 +41,12 @@ export function GetSystemInfo(): $CancellablePromise<$models.SystemInfo> {
 
 /**
  * InstallSystem 执行系统安装。
+ * 将嵌入的 kesiLite 资源解压到指定的安装目录，然后初始化服务。
  * 
- * TODO(mock): 当前为模拟安装 —— 按步骤休眠并推送进度事件，
- * 最后写入本地状态文件。请替换为真实安装逻辑：
- *   - 校验运行环境（操作系统/依赖/端口占用等）；
- *   - 下载/解压安装包；
- *   - 部署并启动系统服务；
- *   - 健康检查通过后返回成功。
- * 
- * 进度事件契约保持不变：通过 "install:progress" 事件推送 InstallProgress。
+ * 进度事件契约：通过 "install:progress" 事件推送 InstallProgress。
  */
-export function InstallSystem(): $CancellablePromise<$models.InstallResult> {
-    return $Call.ByID(926376149);
+export function InstallSystem(installPath: string): $CancellablePromise<$models.InstallResult> {
+    return $Call.ByID(926376149, installPath);
 }
 
 /**
@@ -77,18 +64,9 @@ export function ResetInstallState(): $CancellablePromise<void> {
 }
 
 /**
- * UninstallSystem 卸载系统。
- * 
- * keepData 为 true 时保留系统数据（仅卸载程序）；false 时连同数据一起删除。
- * 
- * TODO(mock): 当前为模拟卸载 —— 按步骤休眠并推送进度事件，
- * 最后清除本地安装状态。请替换为真实卸载逻辑：
- *   - 停止并摘除系统服务；
- *   - 删除安装目录 / 文件 / 注册项；
- *   - 按 keepData 决定是否删除数据目录。
- * 
- * 进度事件契约：通过 "uninstall:progress" 事件推送 InstallProgress。
+ * UninstallSystem 执行系统卸载。
+ * 卸载顺序：1. 删除 KesiPgsql 服务 2. 卸载 PM2 服务 3. 删除安装目录 4. 删除 pm2 数据目录
  */
-export function UninstallSystem(keepData: boolean): $CancellablePromise<$models.UninstallResult> {
-    return $Call.ByID(1142536540, keepData);
+export function UninstallSystem(): $CancellablePromise<$models.InstallResult> {
+    return $Call.ByID(1142536540);
 }

@@ -24,8 +24,8 @@ var (
 
 func init() {
 	// 注册自定义事件：绑定生成器会为已注册事件生成强类型 TS 定义。
+	// 安装进度通过 "install:progress" 事件推送 InstallProgress。
 	application.RegisterEvent[InstallProgress]("install:progress")
-	application.RegisterEvent[InstallProgress]("uninstall:progress")
 }
 
 func main() {
@@ -72,7 +72,7 @@ func main() {
 		Width:            1280,
 		Height:           840,
 		MinWidth:         960,
-		MinHeight:        640,
+		MinHeight:        840,
 		Hidden:           true,
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              SystemURL,
@@ -81,25 +81,6 @@ func main() {
 	systemWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
 		systemWindow.Hide()
-		launcherWindow.Show()
-		launcherWindow.Focus()
-	})
-
-	// 运维窗口：以【顶层页面】直接加载运维地址（端口 13030），默认隐藏。
-	opsWindow = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            SystemName + " 运维",
-		Width:            1280,
-		Height:           840,
-		MinWidth:         960,
-		MinHeight:        640,
-		Hidden:           true,
-		BackgroundColour: application.NewRGB(6, 7, 15),
-		URL:              OpsURL,
-	})
-	// 关闭运维窗口 → 不退出应用，回到启动器
-	opsWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		e.Cancel()
-		opsWindow.Hide()
 		launcherWindow.Show()
 		launcherWindow.Focus()
 	})

@@ -8,18 +8,11 @@ import (
 )
 
 // InstallationState 是持久化到本地的安装状态。
-//
-// TODO(mock): 当前安装状态只是写入本地的一个 JSON 文件，用于串通
-// "未安装 → 引导安装 → 已安装 → 直达系统页面" 的完整流程。
-// 接入真实系统后，应由真实的探测逻辑替代：
-//   - 例如检查系统服务是否在运行（端口探测 / 健康检查接口 / 进程存在性），
-//   - 或检查本地安装目录 / 注册表（Windows）/ LaunchAgent（macOS）等。
-//
-// 到那时可以删除本文件，或仅保留作为缓存。
 type InstallationState struct {
 	Installed   bool   `json:"installed"`
 	Version     string `json:"version,omitempty"`
 	InstalledAt string `json:"installedAt,omitempty"`
+	InstallPath string `json:"installPath,omitempty"`
 }
 
 // stateFilePath 返回安装状态文件的路径。
@@ -37,6 +30,7 @@ func stateFilePath() string {
 }
 
 // loadInstallationState 读取本地安装状态；文件不存在时视为未安装。
+// 如果状态文件记录了安装路径，还会验证该路径是否存在。
 func loadInstallationState() (InstallationState, error) {
 	var state InstallationState
 	data, err := os.ReadFile(stateFilePath())
@@ -49,6 +43,15 @@ func loadInstallationState() (InstallationState, error) {
 	if err := json.Unmarshal(data, &state); err != nil {
 		return InstallationState{}, err
 	}
+
+	// 如果记录了安装路径，验证目录是否存在
+	if state.Installed && state.InstallPath != "" {
+		if _, err := os.Stat(state.InstallPath); os.IsNotExist(err) {
+			// 安装目录不存在，视为未安装
+			return InstallationState{}, nil
+		}
+	}
+
 	return state, nil
 }
 

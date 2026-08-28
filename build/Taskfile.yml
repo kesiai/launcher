@@ -10,6 +10,18 @@ tasks:
     cmds:
       - go mod tidy
 
+  pack:assets:
+    summary: Packs kesiLite assets into a zip file for embedding
+    internal: true
+    run: once
+    dir: "{{.ROOT_DIR}}"
+    sources:
+      - kesiLite/**/*
+    generates:
+      - kesiLite.zip
+    cmds:
+      - go run build/pack_assets.go kesiLite kesiLite.zip
+
   install:frontend:deps:
     summary: Install frontend dependencies
     run: once

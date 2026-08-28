@@ -223,14 +223,12 @@ body {
 /* ---- 按钮 ---- */
 .actions {
   display: flex;
-  flex-wrap: wrap;
   gap: 12px;
   margin-top: 4px;
 }
 
 .actions .btn {
   flex: 1;
-  min-width: 0;
 }
 
 .btn {
@@ -288,38 +286,6 @@ body {
 .btn-ghost:disabled {
   opacity: 0.45;
   cursor: default;
-}
-
-.btn-danger {
-  background: linear-gradient(135deg, #f87171, #ef4444);
-  color: #fff;
-  box-shadow: 0 8px 20px rgba(239, 68, 68, 0.3);
-}
-
-.btn-danger:hover:not(:disabled) {
-  filter: brightness(1.08);
-  box-shadow: 0 10px 26px rgba(239, 68, 68, 0.4);
-}
-
-.btn-danger:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-/* 卸载按钮：纯图标、窄宽度、低调的幽灵样式，hover 变红。
-   用 .actions 前缀提升优先级，覆盖 .actions .btn 的 flex:1 拉伸。 */
-.actions .btn-uninstall {
-  flex: 0 0 auto;
-  width: 42px;
-  padding: 11px 0;
-  background: transparent;
-  border-color: var(--border);
-  color: var(--text-faint);
-}
-
-.actions .btn-uninstall:hover:not(:disabled) {
-  border-color: rgba(248, 113, 113, 0.45);
-  color: var(--error);
-  background: var(--error-soft);
 }
 
 /* ---- 加载（Splash） ---- */
@@ -592,110 +558,97 @@ body {
   background: rgba(110, 168, 255, 0.08);
 }
 
-/* ============================================================
-   弹窗（卸载确认 / 进度）
-   ============================================================ */
-
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  background: rgba(4, 6, 14, 0.65);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  animation: fade-in 0.18s ease;
+/* ---- 路径选择器 ---- */
+.path-selector {
+  margin-bottom: 24px;
 }
 
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.modal {
-  width: min(460px, 92vw);
-  background: #0d1020;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 26px 28px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  animation: modal-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes modal-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.modal-title {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 16px;
-  font-weight: 600;
-  margin-bottom: 14px;
-}
-
-.modal-body {
+.path-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--text-muted);
-  font-size: 13.5px;
-  margin-bottom: 18px;
-  line-height: 1.7;
+  margin-bottom: 8px;
 }
 
-.checkbox-row {
+.path-input-group {
   display: flex;
-  align-items: flex-start;
-  gap: 11px;
-  padding: 13px 14px;
+  gap: 10px;
+}
+
+.path-input {
+  flex: 1;
+  appearance: none;
   background: rgba(0, 0, 0, 0.28);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  margin-bottom: 20px;
+  padding: 10px 14px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.2s ease;
   cursor: pointer;
-  font-size: 13.5px;
-  transition: border-color 0.15s ease;
 }
 
-.checkbox-row:hover {
-  border-color: rgba(248, 113, 113, 0.45);
-}
-
-.checkbox-row input {
-  accent-color: var(--error);
-  width: 16px;
-  height: 16px;
-  margin-top: 3px;
-  flex-shrink: 0;
-}
-
-.checkbox-hint {
-  display: block;
-  font-style: normal;
-  font-size: 11.5px;
+.path-input::placeholder {
   color: var(--text-faint);
-  margin-top: 2px;
 }
 
-.modal-actions {
-  display: flex;
-  gap: 10px;
-  justify-content: flex-end;
+.path-input:focus {
+  border-color: rgba(110, 168, 255, 0.5);
 }
 
-.modal-actions .btn {
-  min-width: 92px;
+.btn-outline {
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 16px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.16s ease;
+  color: var(--text);
+  background: transparent;
+}
+
+.btn-outline:hover:not(:disabled) {
+  border-color: rgba(110, 168, 255, 0.5);
+  background: rgba(110, 168, 255, 0.08);
+}
+
+.btn-outline:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---- 危险操作按钮 ---- */
+.btn-danger {
+  background: linear-gradient(135deg, var(--error), #dc2626);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(239, 68, 68, 0.32);
+}
+
+.btn-danger:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: 0 10px 26px rgba(239, 68, 68, 0.42);
+}
+
+.btn-danger:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-danger:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* ---- 卸载进度条 ---- */
+.progress-bar-danger {
+  background: linear-gradient(90deg, var(--error), #dc2626);
 }

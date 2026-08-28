@@ -1,14 +1,15 @@
 import type { SystemInfo } from "../../bindings/kesi/launcher";
-import { ExternalLinkIcon, GlobeIcon, TrashIcon, WrenchIcon } from "../icons";
+import { ExternalLinkIcon, GlobeIcon, PowerIcon, RefreshIcon, TrashIcon } from "../icons";
 
 interface Props {
   info: SystemInfo;
   onEnter: () => void;
-  onEnterOps: () => void;
+  onRecheck: () => void;
   onUninstall: () => void;
+  onQuit: () => void;
 }
 
-export default function InstalledView({ info, onEnter, onEnterOps, onUninstall }: Props) {
+export default function InstalledView({ info, onEnter, onRecheck, onUninstall, onQuit }: Props) {
   return (
     <>
       <div className="brand-row">
@@ -39,12 +40,17 @@ export default function InstalledView({ info, onEnter, onEnterOps, onUninstall }
           <ExternalLinkIcon size={15} />
           打开系统
         </button>
-        <button className="btn btn-primary" onClick={onEnterOps} title="进入运维页面">
-          <WrenchIcon size={15} />
-          打开运维
+        <button className="btn btn-ghost" onClick={onRecheck}>
+          <RefreshIcon size={15} />
+          重新检查
         </button>
-        <button className="btn btn-uninstall" onClick={onUninstall} title="卸载系统" aria-label="卸载系统">
+        <button className="btn btn-ghost" onClick={onUninstall}>
           <TrashIcon size={15} />
+          卸载系统
+        </button>
+        <button className="btn btn-ghost" onClick={onQuit}>
+          <PowerIcon size={15} />
+          退出
         </button>
       </div>
     </>

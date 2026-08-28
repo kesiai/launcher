@@ -65,19 +65,15 @@ launcher/
 | `CheckInstallation() → InstallationStatus` | 检查系统是否已安装 |
 | `GetSystemInfo() → SystemInfo` | 系统名称 / 描述 / URL / 版本 |
 | `InstallSystem() → InstallResult` | 执行安装（Mock：分步休眠 + 推送进度） |
-| `UninstallSystem(keepData) → UninstallResult` | 卸载（Mock）；`keepData=true` 保留数据，`false` 连数据一起删除 |
 | `EnterSystem()` | 打开系统窗口（顶层加载系统页面）并隐藏启动器窗口 |
-| `EnterOps()` | 打开运维窗口（顶层加载运维页面，`OpsURL` 端口 13030）并隐藏启动器窗口 |
 | `QuitApp()` | 退出启动器 |
 | `ResetInstallState()` | 清除 Mock 安装状态（便于演示） |
 
-**事件**：
-- `install:progress` → `InstallProgress { percent, current, message, steps[] }`，驱动安装向导 UI
-- `uninstall:progress` → 同上，驱动卸载进度（卸载入口在"已安装"页底部，不显眼，点击后有确认弹窗，可勾选是否删除数据）
+**事件**：`install:progress` → `InstallProgress { percent, current, message, steps[] }`，由前端 `Events.On` 订阅驱动安装向导 UI。
 
 ## 接入真实系统（TODO 清单）
 
-1. **`config.go`** — 修改 `SystemName` / `SystemDescription` / `SystemURL` / `OpsURL` / `SystemVersion`。
+1. **`config.go`** — 修改 `SystemName` / `SystemDescription` / `SystemURL` / `SystemVersion`。
 2. **`launcher_service.go`** — 替换 `CheckInstallation()` 与 `InstallSystem()` 的 Mock 实现：
    - 探测是否安装：检查系统服务端口 / 健康检查接口 / 安装目录等；
    - 真实安装：环境校验 → 下载/解压安装包 → 部署并启动服务 → 健康检查。

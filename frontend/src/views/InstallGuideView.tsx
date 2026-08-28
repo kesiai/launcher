@@ -1,5 +1,5 @@
 import type { InstallStep, SystemInfo } from "../../bindings/kesi/launcher";
-import { CheckIcon, InfoIcon, PowerIcon, RocketIcon, XIcon } from "../icons";
+import { CheckIcon, FolderIcon, InfoIcon, PowerIcon, RocketIcon, XIcon } from "../icons";
 
 interface Props {
   info: SystemInfo;
@@ -7,18 +7,20 @@ interface Props {
   percent: number;
   message: string;
   installing: boolean;
+  installPath: string;
+  onSelectPath: () => void;
   onStart: () => void;
   onQuit: () => void;
 }
 
-export function StepIcon({ status }: { status: string }) {
+function StepIcon({ status }: { status: string }) {
   if (status === "done") return <CheckIcon size={12} />;
   if (status === "error") return <XIcon size={12} />;
   if (status === "running") return <span className="spinner" style={{ width: 11, height: 11 }} />;
   return <span style={{ width: 7, height: 7, borderRadius: "50%", background: "currentColor" }} />;
 }
 
-export default function InstallGuideView({ info, steps, percent, message, installing, onStart, onQuit }: Props) {
+export default function InstallGuideView({ info, steps, percent, message, installing, installPath, onSelectPath, onStart, onQuit }: Props) {
   const current = steps.find((s) => s.status === "running");
 
   return (
@@ -52,6 +54,23 @@ export default function InstallGuideView({ info, steps, percent, message, instal
           </li>
         ))}
       </ul>
+
+      <div className="path-selector">
+        <label className="path-label">安装路径</label>
+        <div className="path-input-group">
+          <input
+            type="text"
+            className="path-input"
+            value={installPath}
+            placeholder="请选择安装目录..."
+            readOnly
+          />
+          <button className="btn btn-outline" onClick={onSelectPath} disabled={installing}>
+            <FolderIcon size={15} />
+            选择
+          </button>
+        </div>
+      </div>
 
       {installing && (
         <div className="progress-wrap">
