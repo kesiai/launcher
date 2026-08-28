@@ -59,12 +59,3 @@ export interface SystemInfo {
     "version": string;
     "launcherVersion": string;
 }
-
-/**
- * UninstallResult 卸载结果。
- */
-export interface UninstallResult {
-    "success": boolean;
-    "keepData": boolean;
-    "message": string;
-}

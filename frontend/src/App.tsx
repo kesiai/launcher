@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Events } from "@wailsio/runtime";
+import { Dialogs, Events } from "@wailsio/runtime";
 import {
   LauncherService,
   type InstallResult,
@@ -7,39 +7,35 @@ import {
   type InstallProgress,
   type SystemInfo,
 } from "../bindings/kesi/launcher";
-import { CheckIcon, PowerIcon, RefreshIcon, RocketIcon, ExternalLinkIcon } from "./icons";
+import { PowerIcon, RefreshIcon, RocketIcon, ExternalLinkIcon } from "./icons";
 import InstalledView from "./views/InstalledView";
 import InstallGuideView from "./views/InstallGuideView";
+import UninstallGuideView from "./views/UninstallGuideView";
 import ResultView from "./views/ResultView";
-import UninstallDialog from "./views/UninstallDialog";
 
 // 视图状态机
 type Phase =
   | { kind: "loading" }
   | { kind: "installed" }
   | { kind: "guide"; installing: boolean; steps: InstallStep[]; percent: number; message: string }
-  | { kind: "done"; result: InstallResult }
+  | { kind: "uninstall-guide"; uninstalling: boolean; steps: InstallStep[]; percent: number; message: string }
+  | { kind: "done"; result: InstallResult; title: string }
   | { kind: "error"; title: string; message: string; retry: () => void };
-
-// 卸载弹窗状态
-type UninstallState = {
-  open: boolean;
-  running: boolean;
-  keepData: boolean;
-  steps: InstallStep[];
-  percent: number;
-  message: string;
-};
 
 const defaultSteps: InstallStep[] = [
   { id: "env-check", title: "环境检查", status: "pending", message: "等待开始" },
-  { id: "download", title: "下载安装包", status: "pending", message: "等待开始" },
-  { id: "deploy", title: "安装部署", status: "pending", message: "等待开始" },
+  { id: "prepare", title: "准备安装", status: "pending", message: "等待开始" },
+  { id: "deploy", title: "解压文件", status: "pending", message: "等待开始" },
+  { id: "init", title: "初始化服务", status: "pending", message: "等待开始" },
 ];
 
 const defaultUninstallSteps: InstallStep[] = [
-  { id: "stop", title: "停止系统服务", status: "pending", message: "等待开始" },
-  { id: "remove", title: "卸载程序文件", status: "pending", message: "等待开始" },
+  { id: "stop-kesi", title: "停止 Kesi 服务", status: "pending", message: "等待开始" },
+  { id: "stop-pgsql", title: "停止 KesiPgsql 服务", status: "pending", message: "等待开始" },
+  { id: "stop-pm2", title: "停止 pm2 服务", status: "pending", message: "等待开始" },
+  { id: "delete-files", title: "删除安装文件", status: "pending", message: "等待开始" },
+  { id: "delete-pm2-data", title: "清理 PM2 数据", status: "pending", message: "等待开始" },
+  { id: "delete-state", title: "删除安装配置", status: "pending", message: "等待开始" },
 ];
 
 function errMsg(e: unknown): string {
@@ -51,18 +47,10 @@ function errMsg(e: unknown): string {
 function App() {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [info, setInfo] = useState<SystemInfo | null>(null);
-  const [uninstall, setUninstall] = useState<UninstallState>({
-    open: false,
-    running: false,
-    keepData: true,
-    steps: defaultUninstallSteps,
-    percent: 0,
-    message: "",
-  });
+  const [installPath, setInstallPath] = useState<string>("C:\\kesi");
 
   // 启动检查：安装状态 + 系统信息。
-  // autoEnter=true（启动时）：已安装则直接进入系统（打开系统窗口）；否则进入"已安装"落地页。
-  const boot = useCallback(async (autoEnter = false) => {
+  const boot = useCallback(async () => {
     setPhase({ kind: "loading" });
     try {
       const [status, sysInfo] = await Promise.all([
@@ -72,10 +60,6 @@ function App() {
       setInfo(sysInfo);
       if (status.installed) {
         setPhase({ kind: "installed" });
-        if (autoEnter) {
-          // 打开系统窗口（顶层加载系统页面，localStorage 等可持久化），启动器窗口隐藏
-          void LauncherService.EnterSystem().catch(console.error);
-        }
       } else {
         setPhase({
           kind: "guide",
@@ -90,47 +74,73 @@ function App() {
         kind: "error",
         title: "检查失败",
         message: errMsg(e),
-        retry: () => void boot(autoEnter),
+        retry: () => void boot(),
       });
     }
   }, []);
 
-  // 启动时执行检查（已安装 → 直接进入系统）
+  // 启动时执行检查
   useEffect(() => {
-    void boot(true);
+    void boot();
   }, [boot]);
 
-  // 订阅安装进度事件
+  // 订阅安装/卸载进度事件
   useEffect(() => {
     const off = Events.On("install:progress", (e: { data: InstallProgress }) => {
       const p = e.data;
-      setPhase((prev) =>
-        prev.kind === "guide"
-          ? { ...prev, steps: p.steps ?? prev.steps, percent: p.percent, message: p.message }
-          : prev
-      );
+      setPhase((prev) => {
+        if (prev.kind === "guide") {
+          return { ...prev, steps: p.steps ?? prev.steps, percent: p.percent, message: p.message };
+        }
+        if (prev.kind === "uninstall-guide") {
+          return { ...prev, steps: p.steps ?? prev.steps, percent: p.percent, message: p.message };
+        }
+        return prev;
+      });
     });
     return off;
   }, []);
 
-  // 订阅卸载进度事件（仅卸载弹窗打开时更新）
-  useEffect(() => {
-    const off = Events.On("uninstall:progress", (e: { data: InstallProgress }) => {
-      const p = e.data;
-      setUninstall((prev) =>
-        prev.open || prev.running
-          ? { ...prev, steps: p.steps ?? prev.steps, percent: p.percent, message: p.message }
-          : prev
-      );
-    });
-    return off;
+  // 选择安装路径
+  const selectInstallPath = useCallback(async () => {
+    try {
+      const result = await Dialogs.OpenFile({
+        Title: "选择安装路径",
+        CanChooseDirectories: true,
+        CanChooseFiles: false,
+        CanCreateDirectories: true,
+      });
+      if (result) {
+        // 去除末尾的分隔符
+        let path = result.replace(/[\\/]+$/, "");
+        // 获取最后一级目录名
+        const lastSegment = path.split(/[\\/]/).pop() || "";
+        // 如果最后一级不是 kesi（不区分大小写），则添加 kesi
+        if (lastSegment.toLowerCase() !== "kesi") {
+          path = path + "\\kesi";
+        }
+        setInstallPath(path);
+      }
+    } catch (e) {
+      console.error("选择路径失败:", e);
+    }
   }, []);
 
   const startInstall = useCallback(async () => {
+    // 路径验证：未选择则使用默认路径，选择后检查是否包含空格
+    const finalPath = installPath || "C:\\kesi";
+    if (finalPath.includes(" ")) {
+      await Dialogs.Error({
+        Title: "路径错误",
+        Message: "安装路径不能包含空格，请重新选择。",
+      });
+      return;
+    }
+
     setPhase((prev) => (prev.kind === "guide" ? { ...prev, installing: true } : prev));
     try {
-      const result = await LauncherService.InstallSystem();
-      setPhase({ kind: "done", result });
+      const result = await LauncherService.InstallSystem(finalPath);
+      setPhase({ kind: "done", result, title: "安装成功" });
     } catch (e) {
       setPhase((prev) =>
         prev.kind === "guide"
@@ -140,7 +150,40 @@ function App() {
               message: errMsg(e),
               retry: () => setPhase({ ...prev, installing: false }),
             }
-          : { kind: "error", title: "安装失败", message: errMsg(e), retry: () => void boot(true) }
+          : { kind: "error", title: "安装失败", message: errMsg(e), retry: () => void boot() }
+      );
+    }
+  }, [boot, installPath]);
+
+  // 进入卸载引导
+  const goToUninstall = useCallback(() => {
+    setPhase({
+      kind: "uninstall-guide",
+      uninstalling: false,
+      steps: defaultUninstallSteps,
+      percent: 0,
+      message: "准备卸载",
+    });
+  }, []);
+
+  // 执行卸载
+  const startUninstall = useCallback(async () => {
+    setPhase((prev) =>
+      prev.kind === "uninstall-guide" ? { ...prev, uninstalling: true } : prev
+    );
+    try {
+      const result = await LauncherService.UninstallSystem();
+      setPhase({ kind: "done", result, title: "卸载完成" });
+    } catch (e) {
+      setPhase((prev) =>
+        prev.kind === "uninstall-guide"
+          ? {
+              kind: "error",
+              title: "卸载失败",
+              message: errMsg(e),
+              retry: () => setPhase({ ...prev, uninstalling: false }),
+            }
+          : { kind: "error", title: "卸载失败", message: errMsg(e), retry: () => void boot() }
       );
     }
   }, [boot]);
@@ -150,46 +193,6 @@ function App() {
   const enterSystem = useCallback(() => {
     void LauncherService.EnterSystem().catch(console.error);
   }, []);
-
-  // 打开运维：后端打开运维窗口（顶层加载运维页面，端口 13030）
-  const enterOps = useCallback(() => {
-    void LauncherService.EnterOps().catch(console.error);
-  }, []);
-
-  // ---- 卸载流程 ----
-  const requestUninstall = useCallback(() => {
-    setUninstall((prev) => ({
-      ...prev,
-      open: true,
-      running: false,
-      steps: defaultUninstallSteps,
-      percent: 0,
-      message: "",
-    }));
-  }, []);
-
-  const cancelUninstall = useCallback(() => {
-    if (uninstall.running) return;
-    setUninstall((prev) => ({ ...prev, open: false }));
-  }, [uninstall.running]);
-
-  const confirmUninstall = useCallback(async () => {
-    setUninstall((prev) => ({ ...prev, running: true }));
-    try {
-      await LauncherService.UninstallSystem(uninstall.keepData);
-      setUninstall((prev) => ({ ...prev, open: false, running: false }));
-      // 卸载完成 → 重新检查（此时为未安装，进入安装引导页）
-      void boot(false);
-    } catch (e) {
-      setUninstall((prev) => ({ ...prev, open: false, running: false }));
-      setPhase({
-        kind: "error",
-        title: "卸载失败",
-        message: errMsg(e),
-        retry: () => void boot(false),
-      });
-    }
-  }, [uninstall.keepData, boot]);
 
   const quit = useCallback(() => {
     void LauncherService.QuitApp().catch(console.error);
@@ -224,8 +227,9 @@ function App() {
           <InstalledView
             info={info}
             onEnter={enterSystem}
-            onEnterOps={enterOps}
-            onUninstall={requestUninstall}
+            onRecheck={() => void boot()}
+            onUninstall={goToUninstall}
+            onQuit={quit}
           />
         )}
 
@@ -236,7 +240,21 @@ function App() {
             percent={phase.percent}
             message={phase.message}
             installing={phase.installing}
+            installPath={installPath}
+            onSelectPath={() => void selectInstallPath()}
             onStart={() => void startInstall()}
+            onQuit={quit}
+          />
+        )}
+
+        {phase.kind === "uninstall-guide" && info && (
+          <UninstallGuideView
+            info={info}
+            steps={phase.steps}
+            percent={phase.percent}
+            message={phase.message}
+            uninstalling={phase.uninstalling}
+            onConfirm={() => void startUninstall()}
             onQuit={quit}
           />
         )}
@@ -244,8 +262,8 @@ function App() {
         {phase.kind === "done" && info && (
           <ResultView
             tone="success"
-            title="安装成功"
-            sub={phase.result.message || "系统安装完成"}
+            title={phase.title}
+            sub={phase.result.message || "操作完成"}
             version={phase.result.version}
             info={info}
             actions={[
@@ -268,24 +286,7 @@ function App() {
           />
         )}
 
-        <div className="footer-note">
-          <CheckIcon size={12} />
-          安装逻辑当前为 <code>Mock</code> 实现，接入真实系统后自动替换
-        </div>
       </div>
-
-      {(uninstall.open || uninstall.running) && (
-        <UninstallDialog
-          running={uninstall.running}
-          keepData={uninstall.keepData}
-          onKeepDataChange={(v) => setUninstall((prev) => ({ ...prev, keepData: v }))}
-          steps={uninstall.steps}
-          percent={uninstall.percent}
-          message={uninstall.message}
-          onCancel={cancelUninstall}
-          onConfirm={() => void confirmUninstall()}
-        />
-      )}
     </div>
   );
 }
