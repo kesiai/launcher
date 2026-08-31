@@ -1,0 +1,157 @@
+package main
+
+import (
+	"kesi/launcher/internal/install"
+	"kesi/launcher/pkg/config"
+	"log"
+	"runtime"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/icons"
+)
+
+// 窗口引用：服务方法与托盘菜单都需要操作这两个窗口，故提升为包级变量。
+var (
+	launcherWindow *application.WebviewWindow
+	systemWindow   *application.WebviewWindow
+)
+
+func init() {
+	// 注册自定义事件：绑定生成器会为已注册事件生成强类型 TS 定义。
+	// 安装进度通过 "install:progress" 事件推送 InstallProgress。
+	application.RegisterEvent[install.InstallProgress]("install:progress")
+}
+
+func main() {
+	app := application.New(application.Options{
+		Name:        "KESI Launcher",
+		Description: "KESI 系统启动器：检查系统安装状态，直达系统页面或引导安装",
+		Services: []application.Service{
+			application.NewService(install.NewLauncherService(install.Creator())),
+		},
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(install.Frontend),
+		},
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		},
+	})
+
+	// 启动器窗口（应用自身 UI）
+	launcherWindow = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:     "KESI Launcher",
+		Width:     1000,
+		Height:    680,
+		MinWidth:  860,
+		MinHeight: 600,
+		Mac: application.MacWindow{
+			InvisibleTitleBarHeight: 50,
+			Backdrop:                application.MacBackdropTranslucent,
+			TitleBar:                application.MacTitleBarHiddenInset,
+		},
+		BackgroundColour: application.NewRGB(6, 7, 15),
+		URL:              "/",
+	})
+	// 关闭启动器窗口 → 隐藏到托盘（应用保持运行，不退出）
+	launcherWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		e.Cancel()
+		launcherWindow.Hide()
+	})
+
+	// 系统窗口：以【顶层页面】直接加载系统地址，默认隐藏。
+	// 注意：必须是顶层加载而不是 iframe —— 顶层属于 first-party 上下文，
+	// localStorage / cookies 等才能持久化（跨源 iframe 会被 WebKit 当第三方数据清除）。
+	systemWindow = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            config.SystemName,
+		Width:            1280,
+		Height:           840,
+		MinWidth:         960,
+		MinHeight:        840,
+		Hidden:           true,
+		BackgroundColour: application.NewRGB(6, 7, 15),
+		URL:              config.SystemURL,
+	})
+	// 关闭系统窗口 → 不退出应用，回到启动器
+	systemWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		e.Cancel()
+		systemWindow.Hide()
+		launcherWindow.Show()
+		launcherWindow.Focus()
+	})
+
+	setupSystemTray(app)
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+	// 安装成功后, 进入系统
+	if err := EnterSystem(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// setupSystemTray 注册菜单栏（状态栏）托盘图标。
+// 系统页面是全屏窗口（无地址栏、无顶栏），"返回启动器 / 刷新系统 / 退出" 都在托盘菜单里。
+func setupSystemTray(app *application.App) {
+	tray := app.SystemTray.New()
+	tray.SetTooltip("KESI Launcher")
+	if runtime.GOOS == "darwin" {
+		// macOS 菜单栏使用模板图标（自动适配深浅色）
+		tray.SetTemplateIcon(icons.SystrayMacTemplate)
+	}
+
+	menu := app.NewMenu()
+	menu.Add("返回启动器").OnClick(func(ctx *application.Context) {
+		_ = BackToLauncher()
+	})
+	menu.Add("刷新系统").OnClick(func(ctx *application.Context) {
+		_ = ReloadSystem()
+	})
+	menu.AddSeparator()
+	menu.Add("退出").OnClick(func(ctx *application.Context) {
+		app.Quit()
+	})
+	tray.SetMenu(menu)
+}
+
+// windows.go —— 启动器窗口与系统窗口的管理。
+//
+// 系统页面在独立窗口中以【顶层页面】加载（见 main.go），而不是 iframe：
+// 顶层加载属于 first-party 上下文，localStorage / cookies / IndexedDB 等
+// 由 WKWebView 的持久化数据存储正常保存，重启应用后依然存在；
+// 而跨源 iframe 的存储会被 WebKit 的智能防跟踪（ITP）当作第三方数据清除。
+
+// EnterSystem 打开系统窗口（并重新加载页面），隐藏启动器窗口。
+func EnterSystem() error {
+	if systemWindow == nil {
+		return nil
+	}
+	systemWindow.Show()
+	systemWindow.Focus()
+	systemWindow.Reload()
+	if launcherWindow != nil {
+		launcherWindow.Hide()
+	}
+	return nil
+}
+
+// BackToLauncher 显示启动器窗口，隐藏系统窗口。
+func BackToLauncher() error {
+	if launcherWindow != nil {
+		launcherWindow.Show()
+		launcherWindow.Focus()
+	}
+	if systemWindow != nil {
+		systemWindow.Hide()
+	}
+	return nil
+}
+
+// ReloadSystem 重新加载系统窗口页面。
+func ReloadSystem() error {
+	if systemWindow == nil {
+		return nil
+	}
+	systemWindow.Reload()
+	return nil
+}

@@ -6,7 +6,7 @@
   - 已安装 → **直接在启动器窗口内进入系统**（webview 加载系统页面，不跳出浏览器）；
   - 未安装 → 进入**内置安装引导页**，分步骤引导用户完成安装，完成后同样在应用内打开系统。
 - 安装逻辑当前为 **Mock 实现**（模拟进度事件 + 本地状态文件），接入真实系统时按下文说明替换即可。
-- 系统地址默认 `http://localhost:5173`（见 `config.go` 的 `SystemURL`）。
+- 系统地址默认 `http://localhost:5173`（见 `pkg/config/config.go` 的 `SystemURL`）。
 
 ## 快速开始
 
@@ -49,7 +49,7 @@ launcher/
                                             安装完成 → 打开系统 / 退出
 ```
 
-**窗口与托盘**（`main.go` / `windows.go`）：
+**窗口与托盘**（`cmd/install/main.go` / `internal/install/windows.go`）：
 
 - 应用共两个窗口：**启动器窗口**（自身 UI）与**系统窗口**（顶层加载 `SystemURL`，默认隐藏）。
 - 系统页面是**顶层加载**而非 iframe —— 顶层属于 first-party 上下文，`localStorage` / cookies /
@@ -73,12 +73,12 @@ launcher/
 
 ## 接入真实系统（TODO 清单）
 
-1. **`config.go`** — 修改 `SystemName` / `SystemDescription` / `SystemURL` / `SystemVersion`。
-2. **`launcher_service.go`** — 替换 `CheckInstallation()` 与 `InstallSystem()` 的 Mock 实现：
+1. **`pkg/config/config.go`** — 修改 `SystemName` / `SystemDescription` / `SystemURL` / `SystemVersion`。
+2. **`internal/install/launcher_service.go`** — 替换 `CheckInstallation()` 与 `InstallSystem()` 的 Mock 实现：
    - 探测是否安装：检查系统服务端口 / 健康检查接口 / 安装目录等；
    - 真实安装：环境校验 → 下载/解压安装包 → 部署并启动服务 → 健康检查。
    - 保持 `install:progress` 事件契约不变，前端无需改动。
-3. **`state.go`** — 接入真实探测后可以删除或降级为缓存。
+3. **`internal/install/state.go`** — 接入真实探测后可以删除或降级为缓存。
 
 ## 演示 Mock 安装流程
 

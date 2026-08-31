@@ -1,7 +1,7 @@
 .task
 bin
-frontend/dist
-frontend/node_modules
+dist/
+node_modules/
 .claude
 .idea
 build/linux/appimage/build

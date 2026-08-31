@@ -2,7 +2,7 @@ module kesi/launcher
 
 go 1.25.0
 
-require github.com/wailsapp/wails/v3 v3.0.0-beta.13
+require github.com/wailsapp/wails/v3 v3.0.0-beta.16
 
 require (
 	github.com/adrg/xdg v0.5.3 // indirect
