@@ -2,7 +2,7 @@ package main
 
 import (
 	"kesi/launcher/internal/install"
-	"kesi/launcher/internal/install/windows"
+	"kesi/launcher/internal/install/windows/lite"
 	"kesi/launcher/pkg/config"
 	"log"
 	"runtime"
@@ -29,7 +29,7 @@ func main() {
 		Name:        "KESI Launcher",
 		Description: "KESI 系统启动器：检查系统安装状态，直达系统页面或引导安装",
 		Services: []application.Service{
-			application.NewService(install.NewLauncherService(windows.NewWindowsLiteOnlineService())),
+			application.NewService(install.NewLauncherService(lite.NewWindowsLiteOnlineService())),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(install.Frontend),

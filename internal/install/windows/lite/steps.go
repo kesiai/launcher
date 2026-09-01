@@ -1,12 +1,10 @@
-//go:build windows
-
-package windows
+package lite
 
 import (
 	"context"
 	"fmt"
 	"kesi/launcher/internal/install"
-	"kesi/launcher/internal/install/common"
+	"kesi/launcher/internal/install/windows"
 	"kesi/launcher/pkg/config"
 	"kesi/launcher/pkg/task"
 	"kesi/launcher/pkg/utils"
@@ -15,69 +13,6 @@ import (
 	"path/filepath"
 	"time"
 )
-
-var _ install.InstallService = (*windowsInstallService)(nil)
-var _ task.Step = (*envCheckStep)(nil)
-var _ task.Step = (*initServiceStep)(nil)
-var _ task.Step = (*registryStep)(nil)
-
-func NewWindowsLiteOnlineService() install.InstallService {
-	return &windowsInstallService{
-		steps: []task.Step{
-			&envCheckStep{},
-			&common.DownloadSetupPackage{},
-			&common.UnpackPackage{},
-			&initServiceStep{},
-			&registryStep{},
-		},
-	}
-}
-
-type windowsInstallService struct {
-	steps []task.Step
-}
-
-func (s *windowsInstallService) GetSystemInfo() (install.SystemInfo, error) {
-	return install.SystemInfo{
-		Name:            config.SystemName,
-		Description:     config.SystemDescription,
-		URL:             config.SystemURL,
-		Version:         config.SystemVersion,
-		LauncherVersion: config.LauncherVersion,
-	}, nil
-}
-
-func (s *windowsInstallService) CheckInstallation(ctx context.Context) (install.InstallationStatus, error) {
-	registry, err := utils.ReadRegistryInfo()
-	if err != nil {
-		return install.InstallationStatus{}, err
-	} else if registry == nil {
-		return install.InstallationStatus{}, nil
-	}
-
-	return install.InstallationStatus{
-		Installed:   true,
-		Version:     registry.DisplayVersion,
-		InstalledAt: registry.InstallAt,
-		CheckedAt:   time.Now().Format(time.DateTime),
-		Message:     "",
-	}, nil
-}
-
-func (s *windowsInstallService) GetSteps(_ context.Context) []install.InstallStep {
-	steps := make([]install.InstallStep, 0, len(s.steps))
-	for _, step := range s.steps {
-		steps = append(steps, install.InstallStep{
-			ID:    step.Name(),
-			Title: step.Title(),
-		})
-	}
-	return steps
-}
-
-func (s *windowsInstallService) CreateExecutor(ctx context.Context, configs install.InstallConfigs) *task.Executor {
-	return task.NewExecutor(configs, s.steps)
-}
 
 type envCheckStep struct {
 }
@@ -124,7 +59,7 @@ func (e *envCheckStep) Execute(ctx context.Context, progress task.Progress) erro
 			return fmt.Errorf("端口 %d 已经占用", port)
 		}
 		slog.Info(fmt.Sprintf("环境检测: 检测端口 %d 是否可用, 通过", port))
-		progress.OnProgress(ctx, e, "端口检测", 0.2+float64(i)*portPercent)
+		progress.OnProgress(ctx, e, "端口检测", 0.2+float64(i+1)*portPercent)
 		time.Sleep(100 * time.Millisecond)
 	}
 
@@ -162,7 +97,7 @@ func (i *initServiceStep) Before(ctx context.Context) error {
 
 func (i *initServiceStep) Execute(ctx context.Context, progress task.Progress) error {
 	configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
-	cred, err := InitServices(ctx, i, configs.Path, progress)
+	cred, err := windows.InitServices(ctx, i, configs.Path, progress)
 	if err != nil {
 		return err
 	}
@@ -203,7 +138,7 @@ func (r *registryStep) Execute(ctx context.Context, progress task.Progress) erro
 		DisplayName:     config.SystemName,
 		DisplayVersion:  config.SystemVersion,
 		SystemType:      "Lite",
-		Publisher:       "Kesi",
+		Publisher:       "KESI",
 		InstallAt:       time.Now().Format(time.DateTime),
 		UninstallString: filepath.Join(configs.Path, "Uninstall.exe"),
 	}
