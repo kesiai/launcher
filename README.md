@@ -49,7 +49,7 @@ launcher/
                                             安装完成 → 打开系统 / 退出
 ```
 
-**窗口与托盘**（`cmd/install/main.go` / `internal/install/windows.go`）：
+**窗口与托盘**（`cmd/install/windows_lite_online/main.go` / `internal/install/windows.go`）：
 
 - 应用共两个窗口：**启动器窗口**（自身 UI）与**系统窗口**（顶层加载 `SystemURL`，默认隐藏）。
 - 系统页面是**顶层加载**而非 iframe —— 顶层属于 first-party 上下文，`localStorage` / cookies /

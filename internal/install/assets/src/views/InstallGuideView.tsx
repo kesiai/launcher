@@ -1,9 +1,10 @@
-import {InstallStepStatus, LauncherService, type SystemInfo} from "../../bindings/kesi/launcher/internal/install";
+import {type InstallStepStatus, type SystemInfo} from "../../bindings/kesi/launcher/internal/install";
 import {CheckIcon, FolderIcon, InfoIcon, PowerIcon, RocketIcon, XIcon} from "../icons";
-import {useEffect, useMemo, useState} from "react";
+import {useMemo} from "react";
 
 interface Props {
   info: SystemInfo;
+  steps: InstallStepStatus[];
   percent: number;
   message: string;
   installing: boolean;
@@ -20,14 +21,8 @@ export function StepIcon({ status }: { status: string }) {
   return <span style={{ width: 7, height: 7, borderRadius: "50%", background: "currentColor" }} />;
 }
 
-export default function InstallGuideView({ info, percent, message, installing, installPath, onSelectPath, onStart, onQuit }: Props) {
-    const [steps, setSteps] = useState<InstallStepStatus[]>([]);
-    const current = useMemo(() => steps.find((s) => s.status === "running"), steps);
-    useEffect(() => {
-        LauncherService.GetSteps().then(result => {
-            setSteps(result ?? []);
-        });
-    }, []);
+export default function InstallGuideView({ info, steps, percent, message, installing, installPath, onSelectPath, onStart, onQuit }: Props) {
+    const current = useMemo(() => steps.find((s) => s.status === "running"), [steps]);
 
   return (
     <>

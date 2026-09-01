@@ -1,3 +1,3 @@
 //go:build linux
 
-package install
+package linux

@@ -1,7 +1,12 @@
-package install
+//go:build windows
+
+package windows
 
 import (
+	"bytes"
+	"context"
 	"fmt"
+	"kesi/launcher/pkg/task"
 	"math/rand"
 	"net"
 	"os"
@@ -12,7 +17,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
+	"golang.org/x/text/encoding/simplifiedchinese"
+	"golang.org/x/text/transform"
 )
 
 // InstallLogger 安装日志记录器。
@@ -114,18 +120,17 @@ func GenerateCredentials() Credentials {
 	}
 }
 
-// emitInitProgress 发送初始化进度事件。
-func emitInitProgress(step, message string, percent int) {
-	application.Get().Event.Emit("init:progress", InitServicesProgress{
-		Step:    step,
-		Message: message,
-		Percent: percent,
-	})
+func transformGBK2UTF8(data []byte) string {
+	// 将 GBK 输出转换为 UTF-8
+	reader := transform.NewReader(bytes.NewReader(data), simplifiedchinese.GBK.NewDecoder())
+	buf := new(bytes.Buffer)
+	buf.ReadFrom(reader)
+	return buf.String()
 }
 
 // InitServices 执行服务初始化流程。
 // 在文件解压完成后调用，替换配置文件中的占位符并初始化数据库。
-func InitServices(installPath string, progressFn func(step, message string, percent int) error) (Credentials, error) {
+func InitServices(ctx context.Context, step task.Step, installPath string, progress task.Progress) (Credentials, error) {
 	// 初始化日志
 	if err := InitInstallLogger(installPath); err != nil {
 		return Credentials{}, fmt.Errorf("初始化日志失败: %w", err)
@@ -146,11 +151,7 @@ func InitServices(installPath string, progressFn func(step, message string, perc
 
 	// 步骤 1: 替换配置文件 (0% - 25%)
 	LogInstall("步骤 1: 替换配置文件中的凭证")
-	if progressFn != nil {
-		if err := progressFn("config", "正在替换配置文件中的凭证...", 3); err != nil {
-			return creds, err
-		}
-	}
+	progress.OnProgress(ctx, step, "已生成凭证", 0.03)
 
 	err := replaceConfigFiles(libDir, creds)
 	if err != nil {
@@ -159,55 +160,35 @@ func InitServices(installPath string, progressFn func(step, message string, perc
 	}
 	LogInstall("配置文件更新完成")
 
-	if progressFn != nil {
-		if err := progressFn("config", "配置文件更新完成", 25); err != nil {
-			return creds, err
-		}
-	}
+	progress.OnProgress(ctx, step, "已生成配置", 0.25)
 
 	// 步骤 2: 安装 PM2 服务 (25% - 40%)
 	LogInstall("步骤 2: 安装 PM2 服务")
-	if progressFn != nil {
-		if err := progressFn("pm2", "正在安装 PM2 服务...", 28); err != nil {
-			return creds, err
-		}
-	}
+	progress.OnProgress(ctx, step, "安装 PM2 服务", 0.28)
 
-	err = installPM2Service(installPath, progressFn)
+	err = installPM2Service(ctx, installPath, step, progress)
 	if err != nil {
 		LogInstall("安装 PM2 服务失败: " + err.Error())
 		return creds, fmt.Errorf("安装 PM2 服务失败: %w", err)
 	}
 	LogInstall("PM2 服务安装完成")
 
-	if progressFn != nil {
-		if err := progressFn("pm2", "PM2 服务安装完成", 40); err != nil {
-			return creds, err
-		}
-	}
+	progress.OnProgress(ctx, step, "安装 PM2 服务完成", 0.40)
 
 	// 步骤 3: 初始化数据库 (40% - 75%)
 	LogInstall("步骤 3: 初始化数据库")
-	if progressFn != nil {
-		if err := progressFn("database", "正在初始化 InfluxDB...", 42); err != nil {
-			return creds, err
-		}
-	}
+	progress.OnProgress(ctx, step, "初始化时序数据库", 0.42)
 
-	err = initInfluxDB(libDir, dataDir, creds.Password, progressFn)
+	err = initInfluxDB(ctx, step, libDir, dataDir, creds.Password, progress)
 	if err != nil {
 		LogInstall("初始化 InfluxDB 失败: " + err.Error())
 		return creds, fmt.Errorf("初始化 InfluxDB 失败: %w", err)
 	}
 	LogInstall("InfluxDB 初始化完成")
 
-	if progressFn != nil {
-		if err := progressFn("database", "正在初始化 PostgreSQL...", 60); err != nil {
-			return creds, err
-		}
-	}
+	progress.OnProgress(ctx, step, "初始化平台数据库", 0.60)
 
-	err = initPostgreSQL(libDir, dataDir, creds.Password, progressFn)
+	err = initPostgreSQL(ctx, step, libDir, dataDir, creds.Password, progress)
 	if err != nil {
 		LogInstall("初始化 PostgreSQL 失败: " + err.Error())
 		return creds, fmt.Errorf("初始化 PostgreSQL 失败: %w", err)
@@ -243,19 +224,10 @@ func InitServices(installPath string, progressFn func(step, message string, perc
 		LogInstall("已更新 KESI 配置文件中的 PG 端口")
 	}
 
-	if progressFn != nil {
-		if err := progressFn("database", "数据库初始化完成", 75); err != nil {
-			return creds, err
-		}
-	}
+	progress.OnProgress(ctx, step, "创建平台数据库系统服务", 0.75)
 
 	// 步骤 4: 创建 PostgreSQL Windows 服务 (75% - 90%)
 	LogInstall("步骤 4: 创建 PostgreSQL Windows 服务")
-	if progressFn != nil {
-		if err := progressFn("pgsql", "正在创建 PostgreSQL 服务...", 77); err != nil {
-			return creds, err
-		}
-	}
 
 	err = createPgsqlService(installPath)
 	if err != nil {
@@ -264,19 +236,10 @@ func InitServices(installPath string, progressFn func(step, message string, perc
 	}
 	LogInstall("PostgreSQL 服务创建完成")
 
-	if progressFn != nil {
-		if err := progressFn("pgsql", "PostgreSQL 服务创建完成", 75); err != nil {
-			return creds, err
-		}
-	}
+	progress.OnProgress(ctx, step, "创建平台系统服务", 0.85)
 
 	// 步骤 5: 创建 KESI 服务 (75% - 90%)
 	LogInstall("步骤 5: 创建 KESI 服务")
-	if progressFn != nil {
-		if err := progressFn("kesi", "正在创建 KESI 服务...", 77); err != nil {
-			return creds, err
-		}
-	}
 
 	err = createKesiService(installPath)
 	if err != nil {
@@ -285,19 +248,10 @@ func InitServices(installPath string, progressFn func(step, message string, perc
 	}
 	LogInstall("KESI 服务创建完成")
 
-	if progressFn != nil {
-		if err := progressFn("kesi", "KESI 服务创建完成", 90); err != nil {
-			return creds, err
-		}
-	}
+	progress.OnProgress(ctx, step, "保存凭证信息", 0.95)
 
 	// 步骤 6: 保存凭证到文件 (90% - 100%)
 	LogInstall("步骤 6: 保存凭证到文件")
-	if progressFn != nil {
-		if err := progressFn("save", "正在保存凭证...", 93); err != nil {
-			return creds, err
-		}
-	}
 
 	err = saveCredentials(installPath, creds)
 	if err != nil {
@@ -311,11 +265,7 @@ func InitServices(installPath string, progressFn func(step, message string, perc
 	LogInstall("服务初始化完成")
 	LogInstall("==========================================")
 
-	if progressFn != nil {
-		if err := progressFn("done", "服务初始化完成", 100); err != nil {
-			return creds, err
-		}
-	}
+	progress.OnProgress(ctx, step, "", 1)
 
 	return creds, nil
 }
@@ -323,7 +273,7 @@ func InitServices(installPath string, progressFn func(step, message string, perc
 // installPM2Service 安装 PM2 Windows 服务。
 // PM2 脚本会基于工作目录自动查找 lib/node。
 // 需要管理员权限来设置系统环境变量和创建服务。
-func installPM2Service(installPath string, progressFn func(step, message string, percent int) error) error {
+func installPM2Service(ctx context.Context, installPath string, step task.Step, progress task.Progress) error {
 	pm2InstallerDir := filepath.Join(installPath, "lib", "pm2", "pm2-installer")
 
 	// 检查 pm2-installer 目录是否存在
@@ -333,11 +283,7 @@ func installPM2Service(installPath string, progressFn func(step, message string,
 	}
 	LogInstall("pm2-installer 目录: " + pm2InstallerDir)
 
-	if progressFn != nil {
-		if err := progressFn("pm2", "正在安装 PM2 npm 包...", 30); err != nil {
-			return err
-		}
-	}
+	progress.OnProgress(ctx, step, "安装 PM2 服务", 0.30)
 
 	// 执行 setup-packages.ps1 安装 npm 包
 	setupPackagesScript := filepath.Join(pm2InstallerDir, "src", "windows", "setup-packages.ps1")
@@ -347,17 +293,14 @@ func installPM2Service(installPath string, progressFn func(step, message string,
 		cmd.Dir = pm2InstallerDir
 		output, err := cmd.CombinedOutput()
 		if err != nil {
-			LogInstall("setup-packages.ps1 执行失败: " + string(output))
-			return fmt.Errorf("执行 setup-packages.ps1 失败: %s, %w", string(output), err)
+			outputTxt := transformGBK2UTF8(output)
+			LogInstall("setup-packages.ps1 执行失败: " + outputTxt)
+			return fmt.Errorf("执行 setup-packages.ps1 失败: %s, %w", outputTxt, err)
 		}
 		LogInstall("setup-packages.ps1 执行完成")
 	}
 
-	if progressFn != nil {
-		if err := progressFn("pm2", "正在创建 PM2 服务...", 38); err != nil {
-			return err
-		}
-	}
+	progress.OnProgress(ctx, step, "安装 PM2 服务", 0.38)
 
 	// 执行 setup-service.ps1 创建 Windows 服务
 	setupServiceScript := filepath.Join(pm2InstallerDir, "src", "windows", "setup-service.ps1")
@@ -367,17 +310,14 @@ func installPM2Service(installPath string, progressFn func(step, message string,
 		cmd.Dir = pm2InstallerDir
 		output, err := cmd.CombinedOutput()
 		if err != nil {
-			LogInstall("setup-service.ps1 执行失败: " + string(output))
-			return fmt.Errorf("执行 setup-service.ps1 失败: %s, %w", string(output), err)
+			outputTxt := transformGBK2UTF8(output)
+			LogInstall("setup-service.ps1 执行失败: " + outputTxt)
+			return fmt.Errorf("执行 setup-service.ps1 失败: %s, %w", outputTxt, err)
 		}
 		LogInstall("setup-service.ps1 执行完成")
 	}
 
-	if progressFn != nil {
-		if err := progressFn("pm2", "PM2 服务安装完成", 45); err != nil {
-			return err
-		}
-	}
+	progress.OnProgress(ctx, step, "安装 PM2 服务", 0.45)
 
 	return nil
 }
@@ -443,7 +383,7 @@ func replaceConfigFiles(libDir string, creds Credentials) error {
 }
 
 // initInfluxDB 初始化 InfluxDB。
-func initInfluxDB(libDir, dataDir, password string, progressFn func(step, message string, percent int) error) error {
+func initInfluxDB(ctx context.Context, step task.Step, libDir, dataDir, password string, progress task.Progress) error {
 	influxDir := filepath.Join(libDir, "base", "influxdb")
 	influxdExe := filepath.Join(influxDir, "influxd.exe")
 	influxExe := filepath.Join(influxDir, "influx.exe")
@@ -491,29 +431,23 @@ func initInfluxDB(libDir, dataDir, password string, progressFn func(step, messag
 		LogInstall("InfluxDB 配置文件路径已更新")
 	}
 
-	if progressFn != nil {
-		if err := progressFn("influxdb", "正在启动 InfluxDB 服务...", 40); err != nil {
-			return err
-		}
-	}
+	progress.OnProgress(ctx, step, "", 0.40)
 
 	// 启动 InfluxDB
 	LogInstall("启动 InfluxDB 服务")
 	cmd := createHiddenCmd(influxdExe, "-config", influxConf)
-	if err := cmd.Start(); err != nil {
-		LogInstall("启动 InfluxDB 失败: " + err.Error())
-		return fmt.Errorf("启动 InfluxDB 失败: %w", err)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		outputTxt := transformGBK2UTF8(output)
+		LogInstall("启动 InfluxDB 失败: " + outputTxt)
+		return fmt.Errorf("启动 InfluxDB 失败: %s", outputTxt)
 	}
 
 	// 等待 InfluxDB 就绪
 	LogInstall("等待 InfluxDB 就绪...")
 	time.Sleep(8 * time.Second)
 
-	if progressFn != nil {
-		if err := progressFn("influxdb", "正在创建 InfluxDB 管理员用户...", 50); err != nil {
-			return err
-		}
-	}
+	progress.OnProgress(ctx, step, "初始化时序数据库", 0.50)
 
 	// 创建管理员用户
 	if fileExists(influxExe) {
@@ -522,8 +456,9 @@ func initInfluxDB(libDir, dataDir, password string, progressFn func(step, messag
 			fmt.Sprintf("CREATE USER admin WITH PASSWORD '%s' WITH ALL PRIVILEGES", password))
 		output, err := createUserCmd.CombinedOutput()
 		if err != nil {
+			outputTxt := transformGBK2UTF8(output)
 			// 用户可能已存在，记录警告但不返回错误
-			LogInstall("InfluxDB 用户创建警告: " + string(output))
+			LogInstall("InfluxDB 用户创建警告: " + outputTxt)
 		} else {
 			LogInstall("InfluxDB 管理员用户创建成功")
 		}
@@ -538,7 +473,7 @@ func initInfluxDB(libDir, dataDir, password string, progressFn func(step, messag
 }
 
 // initPostgreSQL 初始化 PostgreSQL。
-func initPostgreSQL(libDir, dataDir, password string, progressFn func(step, message string, percent int) error) error {
+func initPostgreSQL(ctx context.Context, step task.Step, libDir, dataDir, password string, progress task.Progress) error {
 	pgsqlDir := filepath.Join(libDir, "base", "pgsql")
 	pgdata := filepath.Join(dataDir, "db", "postgres", "pgdata")
 	initdbExe := filepath.Join(pgsqlDir, "bin", "initdb.exe")
@@ -563,11 +498,7 @@ func initPostgreSQL(libDir, dataDir, password string, progressFn func(step, mess
 		return nil
 	}
 
-	if progressFn != nil {
-		if err := progressFn("postgresql", "正在初始化 PostgreSQL 数据目录...", 70); err != nil {
-			return err
-		}
-	}
+	progress.OnProgress(ctx, step, "初始化平台数据库", 0.70)
 
 	// 创建密码文件
 	pwFile := filepath.Join(os.TempDir(), "pg_pwfile.txt")
@@ -581,8 +512,9 @@ func initPostgreSQL(libDir, dataDir, password string, progressFn func(step, mess
 	initCmd := createHiddenCmd(initdbExe, "-D", pgdata, "-U", "postgres", "-E", "UTF8", "--locale=C", "-A", "md5", "--pwfile", pwFile)
 	output, err := initCmd.CombinedOutput()
 	if err != nil {
-		LogInstall("initdb 执行失败: " + string(output))
-		return fmt.Errorf("initdb 失败: %s, %w", string(output), err)
+		outputTxt := transformGBK2UTF8(output)
+		LogInstall("initdb 执行失败: " + outputTxt)
+		return fmt.Errorf("initdb 失败: %s, %w", outputTxt, err)
 	}
 	LogInstall("PostgreSQL 数据目录初始化成功")
 
@@ -672,8 +604,9 @@ func createPgsqlService(installPath string) error {
 
 	output, err := registerCmd.CombinedOutput()
 	if err != nil {
-		LogInstall("创建服务失败: " + string(output))
-		return fmt.Errorf("创建服务失败: %s, %w", string(output), err)
+		outputTxt := transformGBK2UTF8(output)
+		LogInstall("创建服务失败: " + outputTxt)
+		return fmt.Errorf("创建服务失败: %s, %w", outputTxt, err)
 	}
 	LogInstall("服务创建成功: " + serviceName)
 
@@ -682,7 +615,8 @@ func createPgsqlService(installPath string) error {
 	startCmd := createHiddenCmd("sc", "start", serviceName)
 	startOutput, startErr := startCmd.CombinedOutput()
 	if startErr != nil {
-		LogInstall("启动服务警告: " + string(startOutput))
+		outputTxt := transformGBK2UTF8(startOutput)
+		LogInstall("启动服务警告: " + outputTxt)
 		// 启动失败不返回错误，可能是服务已在运行
 	} else {
 		LogInstall("PostgreSQL 服务已启动")
@@ -873,7 +807,8 @@ func createKesiService(installPath string) error {
 	startCmd := createHiddenCmd("sc", "start", serviceName)
 	startOutput, startErr := startCmd.CombinedOutput()
 	if startErr != nil {
-		LogInstall("启动服务警告: " + string(startOutput))
+		outputTxt := transformGBK2UTF8(startOutput)
+		LogInstall("启动服务警告: " + outputTxt)
 	} else {
 		LogInstall("KESI 服务已启动")
 	}

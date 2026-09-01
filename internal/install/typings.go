@@ -4,6 +4,7 @@ const (
 	StepStatusPending = "pending"
 	StepStatusRunning = "running"
 	StepStatusDone    = "done"
+	StepStatusError   = "error"
 )
 
 // ---------------------------------------------------------------------------

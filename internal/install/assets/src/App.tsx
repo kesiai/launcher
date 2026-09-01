@@ -49,13 +49,14 @@ function App() {
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [installPath, setInstallPath] = useState<string>("C:\\kesi");
 
-  // 启动检查：安装状态 + 系统信息。
+  // 启动检查：安装状态 + 系统信息 + 安装步骤。
   const boot = useCallback(async () => {
     setPhase({ kind: "loading" });
     try {
-      const [status, sysInfo] = await Promise.all([
+      const [status, sysInfo, steps] = await Promise.all([
         LauncherService.CheckInstallation(),
         LauncherService.GetSystemInfo(),
+        LauncherService.GetSteps(),
       ]);
       setInfo(sysInfo);
       if (status.installed) {
@@ -64,7 +65,7 @@ function App() {
         setPhase({
           kind: "guide",
           installing: false,
-          steps: defaultSteps,
+          steps: steps ?? defaultSteps,
           percent: 0,
           message: status.message,
         });
@@ -236,6 +237,7 @@ function App() {
         {phase.kind === "guide" && info && (
           <InstallGuideView
             info={info}
+            steps={phase.steps}
             percent={phase.percent}
             message={phase.message}
             installing={phase.installing}

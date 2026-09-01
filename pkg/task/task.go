@@ -14,14 +14,18 @@ type configsCtxKey struct{}
 type Progress interface {
 	// OnProgress 更新进度
 	//
+	// step 当前执行的步骤
+	//
+	// subStep 子步骤
+	//
 	// progress 当前步骤的执行进度 0 - 1
-	OnProgress(ctx context.Context, step Step, progress float64)
+	OnProgress(ctx context.Context, step Step, subStep string, progress float64)
 }
 
-type ProgressFn func(ctx context.Context, step Step, progress float64)
+type ProgressFn func(ctx context.Context, step Step, subString string, progress float64)
 
-func (pf ProgressFn) OnProgress(ctx context.Context, step Step, progress float64) {
-	pf(ctx, step, progress)
+func (pf ProgressFn) OnProgress(ctx context.Context, step Step, subString string, progress float64) {
+	pf(ctx, step, subString, progress)
 }
 
 // Step 执行步骤
