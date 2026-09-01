@@ -147,7 +147,7 @@ func (s *LauncherService) InstallSystem(installPath string) (InstallResult, erro
 		start, end := stepRange(idx)
 		percent := start + int(progress*float64(end-start))
 		if subStep != "" {
-			setStep(step.Name(), StepStatusRunning, fmt.Sprintf("%s-%s %d%%", step.Title(), subStep, int(progress*100)))
+			setStep(step.Name(), StepStatusRunning, fmt.Sprintf("%s %d%%", subStep, int(progress*100)))
 		} else {
 			setStep(step.Name(), StepStatusRunning, fmt.Sprintf("%s %d%%", step.Title(), int(progress*100)))
 		}

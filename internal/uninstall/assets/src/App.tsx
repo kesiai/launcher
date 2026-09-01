@@ -2,10 +2,11 @@ import { Component, useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Events } from "@wailsio/runtime";
 import {
-  UninstallService,
-  type UninstallStep,
+  LauncherService,
+  type UninstallStepStatus,
   type UninstallProgress,
-} from "./bindings/kesi-uninstaller";
+  type UninstallResult,
+} from "../bindings/kesi/launcher/internal/uninstall";
 
 // 错误边界
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
@@ -94,19 +95,10 @@ function StepIcon({ status }: { status: string }) {
 
 type Phase =
   | { kind: "loading" }
-  | { kind: "confirm"; installPath: string }
-  | { kind: "uninstalling"; steps: UninstallStep[]; percent: number; message: string }
-  | { kind: "done" }
+  | { kind: "confirm"; installPath: string; steps: UninstallStepStatus[] }
+  | { kind: "uninstalling"; steps: UninstallStepStatus[]; percent: number; message: string }
+  | { kind: "done"; result: UninstallResult }
   | { kind: "error"; message: string };
-
-const defaultSteps: UninstallStep[] = [
-  { id: "stop-kesi", title: "停止 Kesi 服务", status: "pending", message: "等待开始" },
-  { id: "stop-pgsql", title: "停止 KesiPgsql 服务", status: "pending", message: "等待开始" },
-  { id: "stop-pm2", title: "停止 pm2 服务", status: "pending", message: "等待开始" },
-  { id: "delete-files", title: "删除安装文件", status: "pending", message: "等待开始" },
-  { id: "delete-pm2-data", title: "清理 PM2 数据", status: "pending", message: "等待开始" },
-  { id: "delete-state", title: "删除安装配置", status: "pending", message: "等待开始" },
-];
 
 function errMsg(e: unknown): string {
   if (e instanceof Error) return e.message;
@@ -121,10 +113,16 @@ function App() {
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
 
-  // 启动时读取安装路径
+  // 启动时读取安装路径 + 步骤列表
   useEffect(() => {
-    UninstallService.GetInstallPath()
-      .then((path) => setPhase({ kind: "confirm", installPath: path }))
+    Promise.all([LauncherService.GetInstallPath(), LauncherService.GetSteps()])
+      .then(([path, steps]) =>
+        setPhase({
+          kind: "confirm",
+          installPath: path,
+          steps: steps ?? [],
+        })
+      )
       .catch((e) => setPhase({ kind: "error", message: errMsg(e) }));
   }, []);
 
@@ -147,10 +145,19 @@ function App() {
 
   // 开始卸载
   const startUninstall = useCallback(async () => {
-    setPhase({ kind: "uninstalling", steps: defaultSteps, percent: 0, message: "准备卸载..." });
+    setPhase((prev) =>
+      prev.kind === "confirm"
+        ? {
+            kind: "uninstalling",
+            steps: prev.steps,
+            percent: 0,
+            message: "准备卸载...",
+          }
+        : prev
+    );
     try {
-      await UninstallService.StartUninstall();
-      setPhase({ kind: "done" });
+      const result = await LauncherService.UninstallSystem();
+      setPhase({ kind: "done", result });
     } catch (e) {
       setPhase({ kind: "error", message: errMsg(e) });
     }
@@ -158,7 +165,7 @@ function App() {
 
   // 退出
   const quit = useCallback(() => {
-    window.close();
+    void LauncherService.QuitApp();
   }, []);
 
   const current =
@@ -192,7 +199,7 @@ function App() {
           <>
             <p className="desc">此操作将执行以下步骤，完成后不可恢复：</p>
             <ul className="steps">
-              {defaultSteps.map((s) => (
+              {phase.steps.map((s) => (
                 <li key={s.id} className="step is-pending">
                   <span className="step-icon">
                     <span
@@ -261,7 +268,7 @@ function App() {
               <CheckIcon size={30} />
             </div>
             <h2 className="result-title">卸载完成</h2>
-            <p className="result-sub">KESI 系统已成功卸载。</p>
+            <p className="result-sub">{phase.result.message || "KESI 系统已成功卸载。"}</p>
             <div className="actions">
               <button className="btn btn-primary" onClick={quit}>
                 关闭

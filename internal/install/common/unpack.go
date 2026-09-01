@@ -88,13 +88,13 @@ func (u UnpackPackage) Execute(ctx context.Context, progress task.Progress) erro
 			if err != nil {
 				return fmt.Errorf("解压安装包内文件 '%s' 失败, %+v", file.Name, err)
 			}
+		}
 
-			readFileCount += 1
-			newPercent := float64(readFileCount) / float64(fileCount)
-			if newPercent-lastPercent > 0.01 {
-				lastPercent = newPercent
-				progress.OnProgress(ctx, u, "", newPercent)
-			}
+		readFileCount += 1
+		newPercent := float64(readFileCount) / float64(fileCount)
+		if newPercent-lastPercent > 0.01 {
+			lastPercent = newPercent
+			progress.OnProgress(ctx, u, "", newPercent)
 		}
 	}
 

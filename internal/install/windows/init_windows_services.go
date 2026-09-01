@@ -317,8 +317,6 @@ func installPM2Service(ctx context.Context, installPath string, step task.Step, 
 		LogInstall("setup-service.ps1 执行完成")
 	}
 
-	progress.OnProgress(ctx, step, "安装 PM2 服务", 0.45)
-
 	return nil
 }
 
@@ -431,13 +429,14 @@ func initInfluxDB(ctx context.Context, step task.Step, libDir, dataDir, password
 		LogInstall("InfluxDB 配置文件路径已更新")
 	}
 
-	progress.OnProgress(ctx, step, "", 0.40)
+	progress.OnProgress(ctx, step, "初始化时序数据库", 0.45)
 
 	// 启动 InfluxDB
 	LogInstall("启动 InfluxDB 服务")
 	cmd := createHiddenCmd(influxdExe, "-config", influxConf)
-	output, err := cmd.CombinedOutput()
+	err := cmd.Start()
 	if err != nil {
+		output, _ := cmd.CombinedOutput()
 		outputTxt := transformGBK2UTF8(output)
 		LogInstall("启动 InfluxDB 失败: " + outputTxt)
 		return fmt.Errorf("启动 InfluxDB 失败: %s", outputTxt)

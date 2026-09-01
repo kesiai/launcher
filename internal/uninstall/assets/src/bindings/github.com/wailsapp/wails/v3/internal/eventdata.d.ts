@@ -7,12 +7,12 @@ import type { Events } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import type * as main$0 from "../../../../../kesi-uninstaller/models.js";
+import type * as uninstall$0 from "../../../../../kesi/launcher/internal/uninstall/models.js";
 
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
-            "uninstall:progress": main$0.UninstallProgress;
+            "uninstall:progress": uninstall$0.UninstallProgress;
         }
     }
 }

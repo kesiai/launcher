@@ -67,6 +67,7 @@ func ReadRegistryInfo() (*RegistryInfo, error) {
 	}, nil
 }
 
+// WriteRegistryInfo 写入注册表信息
 func WriteRegistryInfo(info RegistryInfo) error {
 	key := "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\kesi"
 	k, openedExisting, err := registry.CreateKey(registry.LOCAL_MACHINE, key, registry.SET_VALUE)
@@ -117,6 +118,15 @@ func WriteRegistryInfo(info RegistryInfo) error {
 	err = k.SetDWordValue("NoRepair", 1)
 	if err != nil {
 		return fmt.Errorf("写入注册表失败: %+v", err)
+	}
+	return nil
+}
+
+// RemoveRegistryInfo 删除注册表信息
+func RemoveRegistryInfo() error {
+	key := "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\kesi"
+	if err := registry.DeleteKey(registry.LOCAL_MACHINE, key); err != nil {
+		return fmt.Errorf("删除注册表信息失败: %+v", err)
 	}
 	return nil
 }

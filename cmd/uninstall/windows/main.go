@@ -2,12 +2,15 @@ package main
 
 import (
 	"kesi/launcher/internal/uninstall"
+	"kesi/launcher/internal/uninstall/windows"
 	"log"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 func init() {
+	// 注册自定义事件：绑定生成器会为已注册事件生成强类型 TS 定义。
+	// 卸载进度通过 "uninstall:progress" 事件推送 UninstallProgress。
 	application.RegisterEvent[uninstall.UninstallProgress]("uninstall:progress")
 }
 
@@ -16,7 +19,7 @@ func main() {
 		Name:        "KESI Uninstaller",
 		Description: "KESI 系统卸载程序",
 		Services: []application.Service{
-			application.NewService(&uninstall.UninstallService{}),
+			application.NewService(uninstall.NewLauncherService(windows.NewWindowsService())),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(uninstall.Frontend),

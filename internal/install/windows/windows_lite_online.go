@@ -22,10 +22,20 @@ var _ task.Step = (*initServiceStep)(nil)
 var _ task.Step = (*registryStep)(nil)
 
 func NewWindowsLiteOnlineService() install.InstallService {
-	return &windowsInstallService{}
+	return &windowsInstallService{
+		steps: []task.Step{
+			&envCheckStep{},
+			&common.DownloadSetupPackage{},
+			&common.UnpackPackage{},
+			&initServiceStep{},
+			&registryStep{},
+		},
+	}
 }
 
-type windowsInstallService struct{}
+type windowsInstallService struct {
+	steps []task.Step
+}
 
 func (s *windowsInstallService) GetSystemInfo() (install.SystemInfo, error) {
 	return install.SystemInfo{
@@ -55,38 +65,18 @@ func (s *windowsInstallService) CheckInstallation(ctx context.Context) (install.
 }
 
 func (s *windowsInstallService) GetSteps(_ context.Context) []install.InstallStep {
-	return []install.InstallStep{
-		{
-			ID:    "env-check",
-			Title: "环境检查",
-		},
-		{
-			ID:    "download",
-			Title: "下载安装包",
-		},
-		{
-			ID:    "unpack",
-			Title: "解压安装包",
-		},
-		{
-			ID:    "init-service",
-			Title: "初始化服务",
-		},
-		{
-			ID:    "registry",
-			Title: "写入注册表",
-		},
+	steps := make([]install.InstallStep, 0, len(s.steps))
+	for _, step := range s.steps {
+		steps = append(steps, install.InstallStep{
+			ID:    step.Name(),
+			Title: step.Title(),
+		})
 	}
+	return steps
 }
 
 func (s *windowsInstallService) CreateExecutor(ctx context.Context, configs install.InstallConfigs) *task.Executor {
-	return task.NewExecutor(configs, []task.Step{
-		&envCheckStep{},
-		&common.DownloadSetupPackage{},
-		&common.UnpackPackage{},
-		&initServiceStep{},
-		&registryStep{},
-	})
+	return task.NewExecutor(configs, s.steps)
 }
 
 type envCheckStep struct {
@@ -196,7 +186,7 @@ func (r *registryStep) Name() string {
 }
 
 func (r *registryStep) Title() string {
-	return "写入注册表"
+	return "注册平台信息"
 }
 
 func (r *registryStep) Prepare(ctx context.Context) (bool, error) {
@@ -217,7 +207,7 @@ func (r *registryStep) Execute(ctx context.Context, progress task.Progress) erro
 		InstallAt:       time.Now().Format(time.DateTime),
 		UninstallString: filepath.Join(configs.Path, "Uninstall.exe"),
 	}
-	
+
 	if err := utils.WriteRegistryInfo(registry); err != nil {
 		return err
 	}

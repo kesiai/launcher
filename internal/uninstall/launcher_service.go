@@ -1,0 +1,150 @@
+package uninstall
+
+import (
+	"context"
+	"fmt"
+	"kesi/launcher/pkg/config"
+	"kesi/launcher/pkg/task"
+	"log/slog"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+// ---------------------------------------------------------------------------
+// LauncherService：卸载启动器后端服务，注册给前端调用。
+//
+// 命名上与 install 的 LauncherService 对齐（两个服务都在 Wails 注册时使用
+// 相同的类型名，区别仅来自包路径）。
+// ---------------------------------------------------------------------------
+
+// LauncherService 卸载启动器后端服务。
+type LauncherService struct {
+	svc   UninstallService
+	steps []UninstallStepStatus
+}
+
+// NewLauncherService 使用指定的平台实现构造 Wails 服务。
+func NewLauncherService(svc UninstallService) *LauncherService {
+	var steps []UninstallStepStatus
+	for _, step := range svc.GetSteps(context.Background()) {
+		steps = append(steps, UninstallStepStatus{
+			ID:      step.ID,
+			Title:   step.Title,
+			Status:  StepStatusPending,
+			Message: "等待开始",
+		})
+	}
+	return &LauncherService{
+		svc:   svc,
+		steps: steps,
+	}
+}
+
+// stepIndex 返回步骤在列表中的下标，找不到时返回 0。
+func (s *LauncherService) stepIndex(id string) int {
+	for i := range s.steps {
+		if s.steps[i].ID == id {
+			return i
+		}
+	}
+	return 0
+}
+
+// GetSteps 获取当前平台的卸载步骤列表（供前端展示）。
+func (s *LauncherService) GetSteps() ([]UninstallStepStatus, error) {
+	return s.steps, nil
+}
+
+// GetInstallPath 读取平台安装路径（由平台 UninstallService 实现提供）。
+func (s *LauncherService) GetInstallPath() (string, error) {
+	return s.svc.GetInstallPath()
+}
+
+// UninstallSystem 执行系统卸载。
+//
+// 进度事件契约：通过 "uninstall:progress" 事件推送 UninstallProgress。
+func (s *LauncherService) UninstallSystem() (UninstallResult, error) {
+	installPath, err := s.GetInstallPath()
+	if err != nil {
+		return UninstallResult{}, err
+	}
+
+	emit := func(percent int, current, message string) {
+		application.Get().Event.Emit("uninstall:progress", UninstallProgress{
+			Percent: percent,
+			Current: current,
+			Message: message,
+			Steps:   s.steps,
+		})
+	}
+	setStep := func(id, status, message string) {
+		for i := range s.steps {
+			if s.steps[i].ID == id {
+				s.steps[i].Status = status
+				s.steps[i].Message = message
+			}
+		}
+	}
+
+	// 每个步骤均分整个进度区间；起始 0%，收尾由卸载成功后的 emit(100) 完成。
+	total := len(s.steps)
+	if total == 0 {
+		total = 1
+	}
+	span := 100 / total
+	stepRange := func(idx int) (start, end int) {
+		return idx * span, (idx + 1) * span
+	}
+
+	executor := s.svc.CreateExecutor(context.Background(), UninstallConfigs{Path: installPath})
+	executor.OnNextStep(func(step task.Step) {
+		slog.Info(fmt.Sprintf("卸载平台: 执行卸载步骤 '%s'", step.Title()))
+		start, _ := stepRange(s.stepIndex(step.Name()))
+		setStep(step.Name(), StepStatusRunning, step.Title())
+		emit(max(start, 1), step.Name(), fmt.Sprintf("正在执行 %s", step.Title()))
+	})
+	executor.OnStepComplete(func(step task.Step, err error) {
+		idx := s.stepIndex(step.Name())
+		if err != nil {
+			slog.Info(fmt.Sprintf("卸载平台: 执行卸载步骤 '%s' 失败, %+v", step.Title(), err))
+			setStep(step.Name(), StepStatusError, fmt.Sprintf("执行失败: %v", err))
+			_, end := stepRange(idx)
+			emit(end, step.Name(), s.steps[idx].Message)
+			return
+		}
+		slog.Info(fmt.Sprintf("卸载平台: 已完成卸载步骤 '%s'", step.Title()))
+		setStep(step.Name(), StepStatusDone, "已完成")
+		_, end := stepRange(idx)
+		emit(end, step.Name(), "已完成")
+	})
+
+	err = executor.Start(context.Background(), task.ProgressFn(func(ctx context.Context, step task.Step, subStep string, progress float64) {
+		// 步骤内进度 0-1 映射到该步骤占用的全局百分比区间
+		idx := s.stepIndex(step.Name())
+		start, end := stepRange(idx)
+		percent := start + int(progress*float64(end-start))
+		if subStep != "" {
+			setStep(step.Name(), StepStatusRunning, fmt.Sprintf("%s-%s %d%%", step.Title(), subStep, int(progress*100)))
+		} else {
+			setStep(step.Name(), StepStatusRunning, fmt.Sprintf("%s %d%%", step.Title(), int(progress*100)))
+		}
+		emit(percent, step.Name(), s.steps[idx].Message)
+	}))
+	if err != nil {
+		return UninstallResult{}, err
+	}
+
+	emit(100, "done", "卸载完成")
+
+	return UninstallResult{
+		Success: true,
+		Version: config.SystemVersion,
+		Message: fmt.Sprintf("系统已卸载: %s", installPath),
+	}, nil
+}
+
+// QuitApp 退出卸载程序。
+func (s *LauncherService) QuitApp() error {
+	application.Get().Quit()
+	return nil
+}
