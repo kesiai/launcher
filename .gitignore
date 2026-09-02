@@ -12,3 +12,5 @@ build/ios/xcode/gen/
 build/android/overlay.json
 build/android/gen/
 Package.zip
+# Windows syso (generated per-binary into cmd/<binary>/ before each build)
+*.syso

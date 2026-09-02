@@ -26,6 +26,13 @@ vars:
   ENTITLEMENTS_FILE: '{{.ENTITLEMENTS_FILE | default "build/ios/entitlements.plist"}}'
   # SDK_PATH is computed lazily at task-level to avoid errors on non-macOS systems
 
+  # Multi-binary: inherit defaults from common Taskfile so callers can override.
+  BINARY: '{{.BINARY | default "install/windows_lite_online"}}'
+  FRONTEND: '{{.FRONTEND | default "install"}}'
+  FRONTEND_DIR: '{{.FRONTEND_DIR | default (printf "internal/%s/assets" .FRONTEND)}}'
+  GO_PACKAGE: '{{.GO_PACKAGE | default (printf "kesi/launcher/cmd/%s" .BINARY)}}'
+  OUTPUT_NAME: '{{.OUTPUT_NAME | default (.BINARY | splitList "/" | last)}}'
+
 tasks:
   install:deps:
     summary: Check and install iOS development dependencies
@@ -50,12 +57,13 @@ tasks:
             ref: .BUILD_FLAGS
           PRODUCTION:
             ref: .PRODUCTION
+          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
     cmds:
-      - echo "Building iOS app {{.APP_NAME}} ({{.IOS_PLATFORM}})..."
-      - go build -buildmode=c-archive -overlay build/ios/xcode/overlay.json {{.BUILD_FLAGS}} -o {{.OUTPUT}}.a
+      - echo "Building iOS app {{.OUTPUT_NAME}} ({{.IOS_PLATFORM}})..."
+      - go build -buildmode=c-archive -overlay build/ios/xcode/overlay.json {{.BUILD_FLAGS}} -o {{.OUTPUT}}.a ./cmd/{{.BINARY}}
     vars:
       BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production,ios -trimpath -buildvcs=false -ldflags="-w -s"{{else}}-tags ios,debug -buildvcs=false -gcflags=all="-l"{{end}}'
-      DEFAULT_OUTPUT: '{{.BIN_DIR}}/{{.APP_NAME}}'
+      DEFAULT_OUTPUT: '{{.BIN_DIR}}/{{.OUTPUT_NAME}}'
       OUTPUT: '{{ .OUTPUT | default .DEFAULT_OUTPUT }}'
       SDK_PATH:
         sh: xcrun --sdk {{.IOS_SDK}} --show-sdk-path
@@ -82,12 +90,12 @@ tasks:
     deps:
       - task: package
     cmds:
-      - rm -rf "{{.BIN_DIR}}/Payload" "{{.BIN_DIR}}/{{.APP_NAME}}.ipa"
+      - rm -rf "{{.BIN_DIR}}/Payload" "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.ipa"
       - mkdir -p "{{.BIN_DIR}}/Payload"
-      - cp -R "{{.BIN_DIR}}/{{.APP_NAME}}.app" "{{.BIN_DIR}}/Payload/"
-      - cd "{{.BIN_DIR}}" && zip -qry "{{.APP_NAME}}.ipa" Payload
+      - cp -R "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app" "{{.BIN_DIR}}/Payload/"
+      - cd "{{.BIN_DIR}}" && zip -qry "{{.OUTPUT_NAME}}.ipa" Payload
       - rm -rf "{{.BIN_DIR}}/Payload"
-      - echo "Created {{.BIN_DIR}}/{{.APP_NAME}}.ipa"
+      - echo "Created {{.BIN_DIR}}/{{.OUTPUT_NAME}}.ipa"
 
   # Link the Go c-archive with main.m into the final executable.
   # Used by both the dev `run` flow and `package`.
@@ -113,24 +121,24 @@ tasks:
           -framework AVFoundation \
           -framework CoreLocation -framework CoreMotion -framework SystemConfiguration \
           -lresolv \
-          -o "{{.BIN_DIR}}/{{.APP_NAME | lower}}" \
-          "$MAIN_M" -Wl,-force_load,"{{.BIN_DIR}}/{{.APP_NAME}}.a"
+          -o "{{.BIN_DIR}}/{{.OUTPUT_NAME | lower}}" \
+          "$MAIN_M" -Wl,-force_load,"{{.BIN_DIR}}/{{.OUTPUT_NAME}}.a"
 
   create:app:bundle:
     summary: Creates an iOS `.app` bundle
     cmds:
-      - rm -rf "{{.BIN_DIR}}/{{.APP_NAME}}.app"
-      - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app"
-      - cp "{{.BIN_DIR}}/{{.APP_NAME | lower}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app/"
-      - cp build/ios/Info.plist "{{.BIN_DIR}}/{{.APP_NAME}}.app/"
+      - rm -rf "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app"
+      - mkdir -p "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app"
+      - cp "{{.BIN_DIR}}/{{.OUTPUT_NAME | lower}}" "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/"
+      - cp build/ios/Info.plist "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/"
       - |
         # Embed the provisioning profile for device builds when provided
         if [ "{{.IOS_PLATFORM}}" = "device" ] && [ -n "{{.PROVISIONING_PROFILE}}" ]; then
-          cp "{{.PROVISIONING_PROFILE}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app/embedded.mobileprovision"
+          cp "{{.PROVISIONING_PROFILE}}" "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/embedded.mobileprovision"
         fi
       - |
         # Compile asset catalog and embed icons in the app bundle
-        APP_BUNDLE="{{.BIN_DIR}}/{{.APP_NAME}}.app"
+        APP_BUNDLE="{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app"
         AC_IN="build/ios/xcode/main/Assets.xcassets"
         if [ -d "$AC_IN" ]; then
           TMP_AC=$(mktemp -d)
@@ -158,9 +166,9 @@ tasks:
         # Entitlements are only applied to device builds - simulator bundles
         # must not carry them (SpringBoard refuses to launch the app).
         if [ "{{.IOS_PLATFORM}}" = "device" ] && [ -f "{{.ENTITLEMENTS_FILE}}" ]; then
-          codesign --force --sign "{{.CODESIGN_IDENTITY}}" --entitlements "{{.ENTITLEMENTS_FILE}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+          codesign --force --sign "{{.CODESIGN_IDENTITY}}" --entitlements "{{.ENTITLEMENTS_FILE}}" "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app"
         else
-          codesign --force --sign "{{.CODESIGN_IDENTITY}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+          codesign --force --sign "{{.CODESIGN_IDENTITY}}" "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app"
         fi
 
   deploy-simulator:
@@ -170,7 +178,7 @@ tasks:
       - |
         # Read the real bundle id from the built bundle (it comes from
         # build/config.yml, not the BUNDLE_ID var, so it varies per project).
-        APP="{{.BIN_DIR}}/{{.APP_NAME}}.app"
+        APP="{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app"
         BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
         xcrun simctl terminate booted "$BUNDLE_ID" 2>/dev/null || true
         xcrun simctl uninstall booted "$BUNDLE_ID" 2>/dev/null || true
@@ -189,8 +197,8 @@ tasks:
           echo "No connected device found. Pass DEVICE_ID=<identifier> (see: xcrun devicectl list devices)"
           exit 1
         fi
-        xcrun devicectl device install app --device "$DEVICE" "{{.BIN_DIR}}/{{.APP_NAME}}.app"
-        BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "{{.BIN_DIR}}/{{.APP_NAME}}.app/Info.plist")
+        xcrun devicectl device install app --device "$DEVICE" "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app"
+        BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Info.plist")
         xcrun devicectl device process launch --device "$DEVICE" "$BUNDLE_ID"
 
   compile:ios:
@@ -208,12 +216,12 @@ tasks:
       - go.mod
       - go.sum
     generates:
-      - frontend/bindings/**/*
+      - '{{.FRONTEND_DIR}}/bindings/**/*'
     vars:
       SDK_PATH:
         sh: xcrun --sdk {{.IOS_SDK}} --show-sdk-path
     cmds:
-      - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true
+      - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true -d {{.FRONTEND_DIR}}/bindings
     env:
       GOOS: ios
       CGO_ENABLED: 1
@@ -291,13 +299,13 @@ tasks:
       - task: ensure-simulator
       - task: compile:ios
     cmds:
-      - rm -rf "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"
-      - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"
-      - cp "{{.BIN_DIR}}/{{.APP_NAME | lower}}" "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/{{.APP_NAME | lower}}"
-      - cp build/ios/Info.dev.plist "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Info.plist"
+      - rm -rf "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.dev.app"
+      - mkdir -p "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.dev.app"
+      - cp "{{.BIN_DIR}}/{{.OUTPUT_NAME | lower}}" "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.dev.app/{{.OUTPUT_NAME | lower}}"
+      - cp build/ios/Info.dev.plist "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.dev.app/Info.plist"
       - |
         # Compile asset catalog and embed icons for dev bundle
-        APP_BUNDLE="{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"
+        APP_BUNDLE="{{.BIN_DIR}}/{{.OUTPUT_NAME}}.dev.app"
         AC_IN="build/ios/xcode/main/Assets.xcassets"
         if [ -d "$AC_IN" ]; then
           TMP_AC=$(mktemp -d)
@@ -319,12 +327,12 @@ tasks:
             /usr/libexec/PlistBuddy -c "Merge $APP_BUNDLE/assetcatalog_generated_info.plist" "$APP_BUNDLE/Info.plist" || true
           fi
         fi
-      - codesign --force --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"
+      - codesign --force --sign - "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.dev.app"
       - |
         # The dev bundle id comes from build/ios/Info.dev.plist (derived from
         # build/config.yml), so read it from the built bundle rather than
         # assuming a com.wails.* prefix.
-        DEV_APP="{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"
+        DEV_APP="{{.BIN_DIR}}/{{.OUTPUT_NAME}}.dev.app"
         BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$DEV_APP/Info.plist")
         xcrun simctl terminate booted "$BUNDLE_ID" 2>/dev/null || true
         xcrun simctl uninstall booted "$BUNDLE_ID" 2>/dev/null || true
@@ -344,7 +352,7 @@ tasks:
         xcrun simctl spawn booted log stream \
           --level debug \
           --style compact \
-          --predicate 'senderImagePath CONTAINS[c] "{{.APP_NAME | lower}}.app/" OR composedMessage CONTAINS[c] "{{.APP_NAME | lower}}" OR eventMessage CONTAINS[c] "{{.APP_NAME | lower}}" OR process == "{{.APP_NAME | lower}}" OR category CONTAINS[c] "{{.APP_NAME | lower}}"'
+          --predicate 'senderImagePath CONTAINS[c] "{{.OUTPUT_NAME | lower}}.app/" OR composedMessage CONTAINS[c] "{{.OUTPUT_NAME | lower}}" OR eventMessage CONTAINS[c] "{{.OUTPUT_NAME | lower}}" OR process == "{{.OUTPUT_NAME | lower}}" OR category CONTAINS[c] "{{.OUTPUT_NAME | lower}}"'
 
   logs:dev:
     summary: Stream logs for the dev bundle (used by `task ios:run`)
@@ -353,7 +361,7 @@ tasks:
         xcrun simctl spawn booted log stream \
           --level debug \
           --style compact \
-          --predicate 'senderImagePath CONTAINS[c] ".dev.app/" OR subsystem == "com.wails.{{.APP_NAME | lower}}.dev" OR process == "{{.APP_NAME | lower}}"'
+          --predicate 'senderImagePath CONTAINS[c] ".dev.app/" OR subsystem == "com.wails.{{.OUTPUT_NAME | lower}}.dev" OR process == "{{.OUTPUT_NAME | lower}}"'
 
   logs:wide:
     summary: Wide log stream to help discover the exact process/bundle identifiers

@@ -15,24 +15,24 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
- * GetInstallPath 从 state.json 读取安装路径。
+ * GetInstallPath 读取平台安装路径（由平台 UninstallService 实现提供）。
  */
 export function GetInstallPath(): $CancellablePromise<string> {
-    return $Call.ByName("kesi/launcher/internal/uninstall.LauncherService.GetInstallPath");
+    return $Call.ByID(3030867396);
 }
 
 /**
  * GetSteps 获取当前平台的卸载步骤列表（供前端展示）。
  */
 export function GetSteps(): $CancellablePromise<$models.UninstallStepStatus[] | null> {
-    return $Call.ByName("kesi/launcher/internal/uninstall.LauncherService.GetSteps");
+    return $Call.ByID(1516930019);
 }
 
 /**
  * QuitApp 退出卸载程序。
  */
 export function QuitApp(): $CancellablePromise<void> {
-    return $Call.ByName("kesi/launcher/internal/uninstall.LauncherService.QuitApp");
+    return $Call.ByID(544999574);
 }
 
 /**
@@ -41,5 +41,5 @@ export function QuitApp(): $CancellablePromise<void> {
  * 进度事件契约：通过 "uninstall:progress" 事件推送 UninstallProgress。
  */
 export function UninstallSystem(): $CancellablePromise<$models.UninstallResult> {
-    return $Call.ByName("kesi/launcher/internal/uninstall.LauncherService.UninstallSystem");
+    return $Call.ByID(2623934479);
 }

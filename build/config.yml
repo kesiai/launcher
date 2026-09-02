@@ -30,7 +30,12 @@ info:
 #   # Additional comments to embed in Info.plist metadata
 #   comments: "Some Product Comments"
 
-# Dev mode configuration
+# Dev mode configuration.
+# NOTE: the project is multi-binary now (cmd/install/windows_lite_*/main.go and
+# cmd/uninstall/windows/main.go). `wails3 dev` defaults to a single main.go, so
+# for the online installer we point it at cmd/install/windows_lite_online/main.go.
+# For other binaries, prefer `task dev:install:offline` / `task dev:uninstall`,
+# which drive vite + go run directly through the Taskfile.
 dev_mode:
   root_path: .
   log_level: warn
@@ -39,7 +44,7 @@ dev_mode:
     dir:
       - .git
       - node_modules
-      - frontend
+      - internal
       - bin
     file:
       - .DS_Store
@@ -49,7 +54,7 @@ dev_mode:
     watched_extension:
       - "*.go"
       - "*.js" # Watch for changes to JS/TS files included using the //wails:include directive.
-      - "*.ts" # The frontend directory will be excluded entirely by the setting above.
+      - "*.ts" # TypeScript files in the frontend assets are watched separately by the frontend dev server.
     git_ignore: true
   executes:
     - cmd: wails3 build DEV=true

@@ -88,7 +88,7 @@ func (s *LauncherService) GetSystemInfo() (SystemInfo, error) {
 }
 
 // InstallSystem 执行系统安装。
-// 将嵌入的 kesiLite 资源解压到指定的安装目录，然后初始化服务。
+// 将安装包（在线下载或内嵌）解压到指定的安装目录，然后初始化服务。
 //
 // 进度事件契约：通过 "install:progress" 事件推送 InstallProgress。
 func (s *LauncherService) InstallSystem(installPath string) (InstallResult, error) {
@@ -168,8 +168,23 @@ func (s *LauncherService) InstallSystem(installPath string) (InstallResult, erro
 
 // EnterSystem 打开系统窗口（顶层加载系统页面，应用内展示，不跳出浏览器）。
 // 启动器窗口会隐藏，通过系统菜单栏托盘可随时返回。
+//
+// 窗口操作由各入口（cmd/<binary>/main.go）通过 SetEnterSystemFn 注入，
+// 因为窗口对象定义在 main 包中。
 func (s *LauncherService) EnterSystem() error {
-	panic("EnterSystem")
+	if enterSystemFn != nil {
+		return enterSystemFn()
+	}
+	return fmt.Errorf("未配置进入系统的窗口处理函数")
+}
+
+// UninstallSystem 启动独立卸载程序（安装目录下的 Uninstall.exe，路径来自注册表），
+// 然后退出启动器。卸载流程由独立二进制（cmd/uninstall/windows）完成。
+func (s *LauncherService) UninstallSystem() (InstallResult, error) {
+	if uninstallFn != nil {
+		return uninstallFn()
+	}
+	return InstallResult{}, fmt.Errorf("未配置卸载处理函数")
 }
 
 // QuitApp 退出启动器。

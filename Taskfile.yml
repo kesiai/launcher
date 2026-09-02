@@ -4,11 +4,28 @@ vars:
   APP_NAME: "launcher"
   BIN_DIR: "bin"
   PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "npm"}}'
-  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
   # Target OS for build/package/run. Defaults to the host OS, and is overridden
   # by `wails3 build GOOS=...` (or the GOOS env var) for cross-compilation. The
   # tasks below dispatch to the matching platform Taskfile via this variable.
   GOOS: '{{.GOOS | default OS}}'
+
+  # --- Multi-binary support -------------------------------------------------
+  # BINARY selects which cmd/<BINARY>/main.go entrypoint to compile.
+  # Default is the online installer (downloads Package.zip); override with
+  # `task windows BINARY=install/windows_lite_offline` for the embedded one,
+  # or `task uninstall:windows` for the uninstaller.
+  BINARY: '{{.BINARY | default "install/windows_lite_online"}}'
+  # FRONTEND selects which internal/<FRONTEND>/assets/ to build/ship.
+  # Both installers share `install`; the uninstaller uses `uninstall`.
+  FRONTEND: '{{.FRONTEND | default "install"}}'
+  FRONTEND_DIR: 'internal/{{.FRONTEND}}/assets'
+  # Go import path for the selected binary.
+  GO_PACKAGE: 'kesi/launcher/cmd/{{.BINARY}}'
+  # Output executable name derived from the last segment of BINARY
+  # (e.g. install/windows_lite_online → windows_lite_online).
+  OUTPUT_NAME: '{{.BINARY | splitList "/" | last}}'
+  # Vite dev port: install → 9245, uninstall → 9246 (matches vite.config.ts).
+  VITE_PORT: '{{if eq .FRONTEND "uninstall"}}9246{{else}}9245{{end}}'
 
 includes:
   common: ./build/Taskfile.yml
@@ -23,21 +40,91 @@ tasks:
     summary: Builds the application
     cmds:
       - task: "{{.GOOS}}:build"
+        vars:
+          BINARY: '{{.BINARY}}'
+          FRONTEND: '{{.FRONTEND}}'
+          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
+          GO_PACKAGE: '{{.GO_PACKAGE}}'
+          OUTPUT_NAME: '{{.OUTPUT_NAME}}'
 
   package:
     summary: Packages a production build of the application
     cmds:
       - task: "{{.GOOS}}:package"
+        vars:
+          BINARY: '{{.BINARY}}'
+          OUTPUT_NAME: '{{.OUTPUT_NAME}}'
 
   run:
     summary: Runs the application
     cmds:
       - task: "{{.GOOS}}:run"
+        vars:
+          OUTPUT_NAME: '{{.OUTPUT_NAME}}'
 
+  # Default dev: install frontend + online binary.
   dev:
-    summary: Runs the application in development mode
+    summary: Runs the install application in development mode (online variant)
     cmds:
-      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
+      - task: dev:install
+
+  dev:install:
+    summary: Runs the installer in development mode
+    vars:
+      BINARY: '{{.BINARY | default "install/windows_lite_online"}}'
+      FRONTEND: install
+    cmds:
+      - task: common:dev:frontend
+        vars:
+          FRONTEND_DIR: 'internal/install/assets'
+          VITE_PORT: '9245'
+      - cmd: wails3 dev -config ./build/config.yml -port 9245
+        bg: true
+
+  # Build the offline installer dev mode (uses the same install frontend but
+  # the offline entrypoint).
+  dev:install:offline:
+    summary: Runs the offline installer in development mode
+    vars:
+      BINARY: install/windows_lite_offline
+      FRONTEND: install
+    cmds:
+      - task: common:dev:frontend
+        vars:
+          FRONTEND_DIR: 'internal/install/assets'
+          VITE_PORT: '9245'
+      - cmd: wails3 dev -config ./build/config.yml -port 9245
+        bg: true
+
+  dev:uninstall:
+    summary: Runs the uninstaller in development mode
+    vars:
+      BINARY: uninstall/windows
+      FRONTEND: uninstall
+    cmds:
+      - task: common:dev:frontend
+        vars:
+          FRONTEND_DIR: 'internal/uninstall/assets'
+          VITE_PORT: '9246'
+      - cmd: wails3 dev -config ./build/config.yml -port 9246
+        bg: true
+
+  uninstall:windows:
+    summary: Convenience task that builds the uninstaller for Windows
+    vars:
+      BINARY: uninstall/windows
+      FRONTEND: uninstall
+      FRONTEND_DIR: internal/uninstall/assets
+      GO_PACKAGE: kesi/launcher/cmd/uninstall/windows
+      OUTPUT_NAME: windows
+    cmds:
+      - task: windows:build
+        vars:
+          BINARY: uninstall/windows
+          FRONTEND: uninstall
+          FRONTEND_DIR: internal/uninstall/assets
+          GO_PACKAGE: kesi/launcher/cmd/uninstall/windows
+          OUTPUT_NAME: windows
 
   setup:docker:
     summary: Builds Docker image for cross-compilation (~800MB download)
@@ -48,6 +135,9 @@ tasks:
     summary: Builds the application in server mode (no GUI, HTTP server only)
     cmds:
       - task: common:build:server
+        vars:
+          GO_PACKAGE: '{{.GO_PACKAGE}}'
+          OUTPUT_NAME: '{{.OUTPUT_NAME}}'
 
   run:server:
     summary: Runs the application in server mode

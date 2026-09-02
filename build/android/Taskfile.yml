@@ -26,6 +26,13 @@ vars:
   AVDMANAGER:
     sh: 'command -v avdmanager || ls "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$([ -d "$HOME/Library/Android/sdk" ] && echo "$HOME/Library/Android/sdk" || echo "$HOME/Android/Sdk")}}"/cmdline-tools/*/bin/avdmanager 2>/dev/null | sort -V | tail -1 || true'
 
+  # Multi-binary: inherit defaults from common Taskfile so callers can override.
+  BINARY: '{{.BINARY | default "install/windows_lite_online"}}'
+  FRONTEND: '{{.FRONTEND | default "install"}}'
+  FRONTEND_DIR: '{{.FRONTEND_DIR | default (printf "internal/%s/assets" .FRONTEND)}}'
+  GO_PACKAGE: '{{.GO_PACKAGE | default (printf "kesi/launcher/cmd/%s" .BINARY)}}'
+  OUTPUT_NAME: '{{.OUTPUT_NAME | default (.BINARY | splitList "/" | last)}}'
+
 tasks:
   install:deps:
     summary: Check and install Android development dependencies
@@ -46,11 +53,13 @@ tasks:
             ref: .BUILD_FLAGS
           PRODUCTION:
             ref: .PRODUCTION
+          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
     cmds:
-      - echo "Building Android app {{.APP_NAME}}..."
+      - echo "Building Android app {{.OUTPUT_NAME}}..."
       - task: compile:go:shared
         vars:
           ARCH: '{{.ARCH | default .HOST_ARCH}}'
+          BINARY: '{{.BINARY}}'
     vars:
       BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production,android -trimpath -buildvcs=false -ldflags="-w -s"{{else}}-tags android,debug -buildvcs=false -gcflags=all="-l"{{end}}'
     env:
@@ -108,7 +117,7 @@ tasks:
         mkdir -p build/android/app/src/main/jniLibs/$JNI_DIR
 
         go build -buildmode=c-shared -overlay build/android/overlay.json {{.BUILD_FLAGS}} \
-          -o build/android/app/src/main/jniLibs/$JNI_DIR/libwails.so
+          -o build/android/app/src/main/jniLibs/$JNI_DIR/libwails.so ./cmd/{{.BINARY}}
     vars:
       BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production,android -trimpath -buildvcs=false -ldflags="-w -s"{{else}}-tags android,debug -buildvcs=false -gcflags=all="-l"{{end}}'
 
@@ -264,11 +273,11 @@ tasks:
       - go.mod
       - go.sum
     generates:
-      - frontend/bindings/**/*
+      - '{{.FRONTEND_DIR}}/bindings/**/*'
     cmds:
       # Bindings are generated from the Go AST; CGO is disabled so the NDK
       # is not required for this step
-      - wails3 generate bindings -f '-tags android' -clean=true
+      - wails3 generate bindings -f '-tags android' -clean=true -d {{.FRONTEND_DIR}}/bindings
     env:
       GOOS: android
       CGO_ENABLED: 0

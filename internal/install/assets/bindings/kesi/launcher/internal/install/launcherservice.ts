@@ -21,59 +21,55 @@ import * as $models from "./models.js";
  * （例如探测系统服务端口 / 健康检查接口 / 安装目录等）。
  */
 export function CheckInstallation(): $CancellablePromise<$models.InstallationStatus> {
-    return $Call.ByName("kesi/launcher/internal/install.LauncherService.CheckInstallation");
+    return $Call.ByID(3395260097);
 }
 
 /**
  * EnterSystem 打开系统窗口（顶层加载系统页面，应用内展示，不跳出浏览器）。
  * 启动器窗口会隐藏，通过系统菜单栏托盘可随时返回。
+ * 
+ * 窗口操作由各入口（cmd/<binary>/main.go）通过 SetEnterSystemFn 注入，
+ * 因为窗口对象定义在 main 包中。
  */
 export function EnterSystem(): $CancellablePromise<void> {
-    return $Call.ByName("kesi/launcher/internal/install.LauncherService.EnterSystem");
+    return $Call.ByID(2769282082);
 }
 
 /**
  * GetSteps 获取当前系统的安装步骤列表
  */
 export function GetSteps(): $CancellablePromise<$models.InstallStepStatus[] | null> {
-    return $Call.ByName("kesi/launcher/internal/install.LauncherService.GetSteps");
+    return $Call.ByID(3137311840);
 }
 
 /**
  * GetSystemInfo 返回系统信息。
  */
 export function GetSystemInfo(): $CancellablePromise<$models.SystemInfo> {
-    return $Call.ByName("kesi/launcher/internal/install.LauncherService.GetSystemInfo");
+    return $Call.ByID(1916116788);
 }
 
 /**
  * InstallSystem 执行系统安装。
- * 将嵌入的 kesiLite 资源解压到指定的安装目录，然后初始化服务。
+ * 将安装包（在线下载或内嵌）解压到指定的安装目录，然后初始化服务。
  * 
  * 进度事件契约：通过 "install:progress" 事件推送 InstallProgress。
  */
 export function InstallSystem(installPath: string): $CancellablePromise<$models.InstallResult> {
-    return $Call.ByName("kesi/launcher/internal/install.LauncherService.InstallSystem", installPath);
+    return $Call.ByID(3412904695, installPath);
 }
 
 /**
  * QuitApp 退出启动器。
  */
 export function QuitApp(): $CancellablePromise<void> {
-    return $Call.ByName("kesi/launcher/internal/install.LauncherService.QuitApp");
+    return $Call.ByID(422620947);
 }
 
 /**
- * ResetInstallState 清除本地安装状态（Mock 专用，便于反复演示安装流程）。
- */
-export function ResetInstallState(): $CancellablePromise<void> {
-    return $Call.ByName("kesi/launcher/internal/install.LauncherService.ResetInstallState");
-}
-
-/**
- * UninstallSystem 执行系统卸载。
- * 卸载顺序：1. 删除 KesiPgsql 服务 2. 卸载 PM2 服务 3. 删除安装目录 4. 删除 pm2 数据目录
+ * UninstallSystem 启动独立卸载程序（安装目录下的 Uninstall.exe，路径来自注册表），
+ * 然后退出启动器。卸载流程由独立二进制（cmd/uninstall/windows）完成。
  */
 export function UninstallSystem(): $CancellablePromise<$models.InstallResult> {
-    return $Call.ByName("kesi/launcher/internal/install.LauncherService.UninstallSystem");
+    return $Call.ByID(2370273098);
 }

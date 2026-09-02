@@ -1,11 +1,15 @@
 package main
 
 import (
+	"fmt"
 	"kesi/launcher/internal/install"
 	"kesi/launcher/internal/install/windows/lite"
 	"kesi/launcher/pkg/config"
+	"kesi/launcher/pkg/utils"
 	"log"
+	"os/exec"
 	"runtime"
+	"syscall"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -25,6 +29,10 @@ func init() {
 }
 
 func main() {
+	// 注入窗口/卸载钩子：服务层（internal/install）通过钩子调用 main 包的窗口管理。
+	install.SetEnterSystemFn(EnterSystem)
+	install.SetUninstallFn(UninstallSystem)
+
 	app := application.New(application.Options{
 		Name:        "KESI Launcher",
 		Description: "KESI 系统启动器：检查系统安装状态，直达系统页面或引导安装",
@@ -155,4 +163,32 @@ func ReloadSystem() error {
 	}
 	systemWindow.Reload()
 	return nil
+}
+
+// UninstallSystem 启动独立卸载程序（安装目录下的 Uninstall.exe，路径来自注册表），
+// 然后退出启动器。卸载流程由独立二进制（cmd/uninstall/windows）完成。
+func UninstallSystem() (install.InstallResult, error) {
+	registry, err := utils.ReadRegistryInfo()
+	if err != nil {
+		return install.InstallResult{}, fmt.Errorf("读取平台安装信息失败, %+v", err)
+	} else if registry == nil {
+		return install.InstallResult{Success: true, Message: "系统未安装，无需卸载"}, nil
+	}
+
+	uninstallExe := registry.UninstallString
+	cmd := exec.Command(uninstallExe)
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow:    false,
+		CreationFlags: 0x08000000, // CREATE_NO_WINDOW
+	}
+	if err := cmd.Start(); err != nil {
+		return install.InstallResult{}, fmt.Errorf("启动卸载程序失败, %+v", err)
+	}
+
+	// 卸载器接管后续流程，启动器退出。
+	application.Get().Quit()
+	return install.InstallResult{
+		Success: true,
+		Message: "已启动卸载程序，启动器即将退出",
+	}, nil
 }

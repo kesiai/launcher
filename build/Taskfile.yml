@@ -1,5 +1,18 @@
 version: '3'
 
+# Multi-binary vars: callers (root Taskfile / platform Taskfiles) pass these in.
+# Defaults target the online installer + install frontend so `task -t build/Taskfile.yml`
+# works for the common case.
+vars:
+  BINARY: '{{.BINARY | default "install/windows_lite_online"}}'
+  FRONTEND: '{{.FRONTEND | default "install"}}'
+  FRONTEND_DIR: '{{.FRONTEND_DIR | default (printf "internal/%s/assets" .FRONTEND)}}'
+  GO_PACKAGE: '{{.GO_PACKAGE | default (printf "kesi/launcher/cmd/%s" .BINARY)}}'
+  OUTPUT_NAME: '{{.OUTPUT_NAME | default (.BINARY | splitList "/" | last)}}'
+  PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "npm"}}'
+  VITE_PORT: '{{.VITE_PORT | default "9245"}}'
+
+
 tasks:
   go:mod:tidy:
     summary: Runs `go mod tidy`
@@ -10,26 +23,16 @@ tasks:
     cmds:
       - go mod tidy
 
-  pack:assets:
-    summary: Packs kesiLite assets into a zip file for embedding
-    internal: true
-    run: once
-    dir: "{{.ROOT_DIR}}"
-    sources:
-      - kesiLite/**/*
-    generates:
-      - kesiLite.zip
-    cmds:
-      - go run build/pack_assets.go kesiLite kesiLite.zip
-
   install:frontend:deps:
-    summary: Install frontend dependencies
+    summary: Install frontend dependencies for the selected frontend
     run: once
     cmds:
       - task: install:frontend:deps:{{.PACKAGE_MANAGER}}
+        vars:
+          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
 
   install:frontend:deps:npm:
-    dir: frontend
+    dir: '{{.FRONTEND_DIR}}'
     sources:
       - package.json
       - package-lock.json
@@ -42,7 +45,7 @@ tasks:
       - npm install
 
   install:frontend:deps:bun:
-    dir: frontend
+    dir: '{{.FRONTEND_DIR}}'
     sources:
       - package.json
       - bun.lock
@@ -56,7 +59,7 @@ tasks:
       - bun install
 
   install:frontend:deps:pnpm:
-    dir: frontend
+    dir: '{{.FRONTEND_DIR}}'
     sources:
       - package.json
       - pnpm-lock.yaml
@@ -69,7 +72,7 @@ tasks:
       - pnpm install
 
   install:frontend:deps:yarn:
-    dir: frontend
+    dir: '{{.FRONTEND_DIR}}'
     sources:
       - package.json
       - yarn.lock
@@ -82,15 +85,15 @@ tasks:
       - yarn install
 
   build:frontend:
-    label: build:frontend (DEV={{.DEV}} RUNNER={{.PACKAGE_MANAGER}})
-    summary: Build the frontend project
+    label: build:frontend (DEV={{.DEV}} RUNNER={{.PACKAGE_MANAGER}} FRONTEND={{.FRONTEND}})
+    summary: Build the frontend project for the selected FRONTEND
     # darwin:build:universal runs its per-arch builds as parallel deps, each of
     # which depends on this task. Without run:once the two executions race:
-    # one regenerates frontend/bindings (-clean deletes it first) while the
+    # one regenerates frontend bindings (-clean deletes it first) while the
     # other's bundler is reading it, failing intermittently with
     # 'Could not resolve "./bindings/<pkg>"' (#4637).
     run: once
-    dir: frontend
+    dir: '{{.FRONTEND_DIR}}'
     sources:
       - "**/*"
       - exclude: node_modules/**/*
@@ -98,16 +101,21 @@ tasks:
       - dist/**/*
     deps:
       - task: install:frontend:deps
+        vars:
+          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
       - task: generate:bindings
         vars:
           BUILD_FLAGS:
             ref: .BUILD_FLAGS
           OBFUSCATED:
             ref: .OBFUSCATED
+          BINARY: '{{.BINARY}}'
+          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
     cmds:
       - task: frontend:run
         vars:
           SCRIPT: '{{if eq .DEV "true"}}build:dev{{else}}build{{end}}'
+          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
     env:
       PRODUCTION: '{{if eq .DEV "true"}}false{{else}}true{{end}}'
 
@@ -117,90 +125,57 @@ tasks:
       - task: frontend:run:{{.PACKAGE_MANAGER}}
         vars:
           SCRIPT: "{{.SCRIPT}}"
+          FRONTEND_DIR: "{{.FRONTEND_DIR}}"
     vars:
       SCRIPT: "{{.SCRIPT}}"
+      FRONTEND_DIR: "{{.FRONTEND_DIR}}"
 
   frontend:run:npm:
-    dir: frontend
+    dir: '{{.FRONTEND_DIR}}'
     cmds:
       - npm run {{.SCRIPT}} -q
     vars:
       SCRIPT: "{{.SCRIPT}}"
 
   frontend:run:yarn:
-    dir: frontend
+    dir: '{{.FRONTEND_DIR}}'
     cmds:
       - yarn {{.SCRIPT}}
     vars:
       SCRIPT: "{{.SCRIPT}}"
 
   frontend:run:pnpm:
-    dir: frontend
+    dir: '{{.FRONTEND_DIR}}'
     cmds:
       - pnpm run {{.SCRIPT}}
     vars:
       SCRIPT: "{{.SCRIPT}}"
 
   frontend:run:bun:
-    dir: frontend
+    dir: '{{.FRONTEND_DIR}}'
     cmds:
       - bun run {{.SCRIPT}}
     vars:
       SCRIPT: "{{.SCRIPT}}"
 
-  frontend:vendor:puppertino:
-    summary: Fetches Puppertino CSS into frontend/public for consistent mobile styling
-    sources:
-      - frontend/public/puppertino/puppertino.css
-    generates:
-      - frontend/public/puppertino/puppertino.css
-    cmds:
-      - |
-        set -euo pipefail
-        mkdir -p frontend/public/puppertino
-        # If bundled Puppertino exists, prefer it. Otherwise, try to fetch, but don't fail build on error.
-        if [ ! -f frontend/public/puppertino/puppertino.css ]; then
-          echo "No bundled Puppertino found. Attempting to fetch from GitHub..."
-          if curl -fsSL https://raw.githubusercontent.com/codedgar/Puppertino/main/dist/css/full.css -o frontend/public/puppertino/puppertino.css; then
-            curl -fsSL https://raw.githubusercontent.com/codedgar/Puppertino/main/LICENSE -o frontend/public/puppertino/LICENSE || true
-            echo "Puppertino CSS downloaded to frontend/public/puppertino/puppertino.css"
-          else
-            echo "Warning: Could not fetch Puppertino CSS. Proceeding without download since template may bundle it."
-          fi
-        else
-          echo "Using bundled Puppertino at frontend/public/puppertino/puppertino.css"
-        fi
-        # Ensure index.html includes Puppertino CSS and button classes
-        INDEX_HTML=frontend/index.html
-        if [ -f "$INDEX_HTML" ]; then
-          if ! grep -q 'href="/puppertino/puppertino.css"' "$INDEX_HTML"; then
-            # Insert Puppertino link tag after style.css link
-            awk '
-              /href="\/style.css"\/?/ && !x { print; print "    <link rel=\"stylesheet\" href=\"/puppertino/puppertino.css\"/>"; x=1; next }1
-            ' "$INDEX_HTML" > "$INDEX_HTML.tmp" && mv "$INDEX_HTML.tmp" "$INDEX_HTML"
-          fi
-          # Replace default .btn with Puppertino primary button classes if present
-          sed -E -i'' 's/class=\"btn\"/class=\"p-btn p-prim-col\"/g' "$INDEX_HTML" || true
-        fi
-
-
-
   generate:bindings:
-    summary: Generates bindings for the frontend
+    summary: Generates TypeScript bindings for the selected FRONTEND
     run: once
     deps:
       - task: go:mod:tidy
     sources:
       - "**/*.[jt]s"
-      - exclude: frontend/**/*
-      - frontend/bindings/**/*  # Rerun when switching between dev/production mode causes changes in output
+      - exclude: '{{.FRONTEND_DIR}}/**/*'
+      - '{{.FRONTEND_DIR}}/bindings/**/*'  # Rerun when switching between dev/production mode causes changes in output
       - "**/*.go"
       - go.mod
       - go.sum
     generates:
-      - frontend/bindings/**/*
+      - '{{.FRONTEND_DIR}}/bindings/**/*'
     cmds:
-      - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true{{if eq .OBFUSCATED "true"}} -obfuscated{{end}} -ts -i
+      # The package pattern is required: without a root main.go the generator
+      # falls back to "." which has no Go files and produces empty bindings.
+      - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true{{if eq .OBFUSCATED "true"}} -obfuscated{{end}} -ts -i -d {{.FRONTEND_DIR}}/bindings ./cmd/{{.BINARY}}
 
   generate:icons:
     summary: Generates Windows `.ico` and Mac `.icns` from an image; on macOS, `-iconcomposerinput appicon.icon -macassetdir darwin` also produces `Assets.car` from a `.icon` file (skipped on other platforms).
@@ -216,29 +191,34 @@ tasks:
       - wails3 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico -iconcomposerinput appicon.icon -macassetdir darwin
 
   dev:frontend:
-    summary: Runs the frontend in development mode
+    summary: Runs the selected frontend in development mode (vite dev server)
     deps:
       - task: install:frontend:deps
+        vars:
+          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
     cmds:
       - task: frontend:dev:{{.PACKAGE_MANAGER}}
+        vars:
+          VITE_PORT: '{{.VITE_PORT}}'
+          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
 
   frontend:dev:npm:
-    dir: frontend
+    dir: '{{.FRONTEND_DIR}}'
     cmds:
       - npm run dev -- --port {{.VITE_PORT}} --strictPort
 
   frontend:dev:yarn:
-    dir: frontend
+    dir: '{{.FRONTEND_DIR}}'
     cmds:
       - yarn dev --port {{.VITE_PORT}} --strictPort
 
   frontend:dev:pnpm:
-    dir: frontend
+    dir: '{{.FRONTEND_DIR}}'
     cmds:
       - pnpm dev --port {{.VITE_PORT}} --strictPort
 
   frontend:dev:bun:
-    dir: frontend
+    dir: '{{.FRONTEND_DIR}}'
     cmds:
       - bun run dev --port {{.VITE_PORT}} --strictPort
 
@@ -268,11 +248,12 @@ tasks:
             ref: .BUILD_FLAGS
           OBFUSCATED:
             ref: .OBFUSCATED
+          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
     preconditions:
       - sh: '{{if eq .OBFUSCATED "true"}}command -v garble >/dev/null 2>&1{{else}}true{{end}}'
         msg: "garble is required for obfuscated builds. Install it with: go install mvdan.cc/garble@v0.16.0 (requires Go 1.24+). See https://github.com/burrowers/garble/releases for version/toolchain compatibility."
     cmds:
-      - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go build{{end}} {{.BUILD_FLAGS}} -o "{{.BIN_DIR}}/{{.APP_NAME}}-server{{exeExt}}"'
+      - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go build{{end}} {{.BUILD_FLAGS}} -o "{{.BIN_DIR}}/{{.OUTPUT_NAME}}-server{{exeExt}}" ./cmd/{{.BINARY}}'
     vars:
       BUILD_FLAGS: '-tags server{{if eq .DEV "true"}}{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -buildvcs=false -gcflags=all="-l"{{else}},production{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s"{{end}}'
 
@@ -283,7 +264,7 @@ tasks:
         vars:
           DEV: "true"
     cmds:
-      - '"./{{.BIN_DIR}}/{{.APP_NAME}}-server{{exeExt}}"'
+      - '"./{{.BIN_DIR}}/{{.OUTPUT_NAME}}-server{{exeExt}}"'
 
   build:docker:
     summary: Builds a Docker image for server mode deployment
@@ -296,13 +277,14 @@ tasks:
       For CGO apps, set CGO_ENABLED=1 with libc-compatible builder/runtime images, e.g.:
         task build:docker CGO_ENABLED=1 GO_IMAGE=golang:bookworm RUNTIME_IMAGE=gcr.io/distroless/base-debian12
     deps:
-      # Build the production frontend so frontend/dist (embedded by the Go build
-      # inside the image) is present and current in the Docker build context.
-      # Pass the server,production tags so binding generation analyses the same
-      # build the Docker image compiles, not the default-tag build.
+      # Build the production frontend so the embedded assets (FRONTEND_DIR/dist)
+      # are present and current in the Docker build context. Pass the server,
+      # production tags so binding generation analyses the same build the Docker
+      # image compiles, not the default-tag build.
       - task: build:frontend
         vars:
           BUILD_FLAGS: "-tags server,production"
+          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
     cmds:
       - >-
         docker build
@@ -374,7 +356,7 @@ tasks:
       - sh: test -n '{{.SCHEME}}'
         msg: "Set SCHEME to your app scheme (e.g., SCHEME=ios.dev)."
       - sh: test -n '{{.UDID}}'
-        msg: "Set UDID to your device UDID (see: task ios:device:list)."
+        msg: "Set UDID to your device UDID (see: `task ios:device:list`)."
       - sh: test -n '{{.BUNDLE_ID}}'
         msg: "Set BUNDLE_ID to your app's bundle identifier (e.g., com.yourco.wails.ios.dev)."
     cmds:
