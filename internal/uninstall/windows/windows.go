@@ -16,7 +16,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -32,10 +31,9 @@ var _ task.Step = (*deleteRegistry)(nil)
 func NewWindowsService() uninstall.UninstallService {
 	return &windowsUninstallService{
 		steps: []task.Step{
-			&stopServiceStep{serviceName: "Kesi", id: "stop-kesi", title: "停止 Kesi 服务"},
-			&stopServiceStep{serviceName: "pm2.exe", id: "stop-pm2", title: "停止 pm2 服务"},
-			&stopServiceStep{serviceName: "KesiPgsql", id: "stop-pgsql", title: "停止 KesiPgsql 服务"},
-			&deletePM2DataStep{id: "delete-pm2-data", title: "清理 PM2 数据"},
+			&stopServiceStep{serviceName: "Kesi", retryTimes: 50, id: "stop-kesi", title: "停止 Kesi 服务"},
+			&deletePM2DataStep{id: "stop-pm2", title: "停止 PM2 服务"},
+			&stopServiceStep{serviceName: "KesiPgsql", retryTimes: 120, id: "stop-pgsql", title: "停止 KesiPgsql 服务"},
 			&deleteFilesStep{id: "delete-files", title: "删除安装文件"},
 			&deleteRegistry{id: "delete-registry", title: "删除平台安装信息"},
 		},
@@ -70,6 +68,7 @@ func (s *windowsUninstallService) GetSteps(_ context.Context) []uninstall.Uninst
 
 // CreateExecutor 构造 task.Executor，把所有卸载步骤按顺序串联。
 func (s *windowsUninstallService) CreateExecutor(_ context.Context, configs uninstall.UninstallConfigs) *task.Executor {
+	_ = initUninstallLogger(configs.Path)
 	return task.NewExecutor(configs, s.steps)
 }
 
@@ -110,7 +109,7 @@ func (l *uninstallLogger) write(message string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	line := fmt.Sprintf("[%s] %s\n", time.Now().Format("2006-01-02 15:04:05"), message)
-	l.file.WriteString(line)
+	_, _ = l.file.WriteString(line)
 	_ = l.file.Sync()
 }
 
@@ -122,87 +121,25 @@ func (l *uninstallLogger) close() {
 	l.file = nil
 }
 
-// ---------------------------------------------------------------------------
-// Windows 服务相关辅助函数
-// ---------------------------------------------------------------------------
-
-// isServiceRunning 查询指定 Windows 服务是否正在运行。
-func isServiceRunning(name string) bool {
-	out, err := exec.Command("sc", "query", name).Output()
-	if err != nil {
-		return false
-	}
-	return strings.Contains(string(out), "RUNNING")
-}
-
-// isServiceStopped 查询指定 Windows 服务是否已停止。
-func isServiceStopped(name string) bool {
-	out, err := exec.Command("sc", "query", name).Output()
-	if err != nil {
-		return false
-	}
-	return strings.Contains(string(out), "STOPPED")
-}
-
-// serviceExists 查询指定 Windows 服务是否存在。
-func serviceExists(name string) bool {
-	out, err := exec.Command("sc", "query", name).Output()
-	if err != nil {
-		return false
-	}
-	return !strings.Contains(string(out), "does not exist") &&
-		!strings.Contains(string(out), "FAILED")
-}
-
-// scCmd 创建一个隐藏窗口的 sc 命令。
-func scCmd(args ...string) *exec.Cmd {
-	cmd := exec.Command("sc", args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		HideWindow:    true,
-		CreationFlags: 0x08000000, // CREATE_NO_WINDOW
-	}
-	return cmd
-}
-
 // stopAndDeleteService 停止并删除指定的 Windows 服务。
 // 发送停止命令后轮询等待服务真正停止，期间持续重试 stop，确认停止后才删除。
 // 如果超时仍未停止则返回错误。
-func stopAndDeleteService(name string) error {
-	if !serviceExists(name) {
-		return nil // 服务不存在，无需操作
+func stopAndDeleteService(name string, retryTimes int) error {
+	if v, err := utils.CheckServiceExist(name); err != nil {
+		return fmt.Errorf("获取服务 %s 的信息失败, %+v", name, err)
+	} else if !v {
+		return nil
 	}
 
-	// 发送停止命令
-	_ = scCmd("stop", name).Run()
-
-	// 轮询等待服务停止，最多等待 8 分钟
-	const maxWait = 8 * time.Minute
-	const pollInterval = 3 * time.Second
-	const retryInterval = 5 * time.Second
-	deadline := time.Now().Add(maxWait)
-	lastRetry := time.Now()
-
-	for time.Now().Before(deadline) {
-		if isServiceRunning(name) {
-			// 服务仍在运行，停止服务
-			_ = scCmd("stop", name).Run()
-			continue
-		}
-		if isServiceStopped(name) {
-			// 服务已停止，删除服务
-			_ = scCmd("delete", name).Run()
-			return nil
-		}
-		// 每隔 5 秒重试一次 stop
-		if time.Since(lastRetry) >= retryInterval {
-			_ = scCmd("stop", name).Run()
-			lastRetry = time.Now()
-		}
-		time.Sleep(pollInterval)
+	if err := utils.StopService(name, retryTimes); err != nil {
+		return fmt.Errorf("停止服务 %s 失败, %+v", name, err)
 	}
 
-	// 超时，服务仍在运行
-	return fmt.Errorf("服务 %s 停止超时（%s），仍在运行", name, maxWait)
+	if err := utils.DeleteService(name); err != nil {
+		return fmt.Errorf("删除服务 %s 失败, %+v", name, err)
+	}
+
+	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -212,6 +149,7 @@ func stopAndDeleteService(name string) error {
 // stopServiceStep 停止并删除一个 Windows 服务。
 type stopServiceStep struct {
 	serviceName string
+	retryTimes  int
 	id          string
 	title       string
 }
@@ -230,11 +168,12 @@ func (s *stopServiceStep) Before(_ context.Context) error {
 
 func (s *stopServiceStep) Execute(_ context.Context, _ task.Progress) error {
 	uninstallLog.write(fmt.Sprintf("[步骤] 停止服务 %s ...", s.serviceName))
-	if err := stopAndDeleteService(s.serviceName); err != nil {
+	if err := stopAndDeleteService(s.serviceName, s.retryTimes); err != nil {
 		uninstallLog.write(fmt.Sprintf("[步骤] %v", err))
 		return err
 	}
 	uninstallLog.write(fmt.Sprintf("[步骤] 服务 %s 已停止并删除", s.serviceName))
+
 	return nil
 }
 
@@ -258,22 +197,19 @@ func (s *deleteFilesStep) Prepare(_ context.Context) (bool, error) {
 }
 
 func (s *deleteFilesStep) Before(ctx context.Context) error {
-	// 安装路径放在 context 中（task.Executor 通过 context.WithValue 注入 configs）。
-	// 此处为了兼容 uninstall 当前的调用方式（NewExecutor 的 configs 为 nil），我们
-	// 从 UninstallConfigs 中读取安装路径；如果为 nil 则回退到状态文件。
-	configs, _ := ctx.Value(task.TaskConfigsCtxKey).(uninstall.UninstallConfigs)
-	installPath := configs.Path
-	return initUninstallLogger(installPath)
+	return nil
 }
 
 func (s *deleteFilesStep) Execute(ctx context.Context, progress task.Progress) error {
 	configs, _ := ctx.Value(task.TaskConfigsCtxKey).(uninstall.UninstallConfigs)
 	installPath := configs.Path
 
+	// 注意：Uninstall.exe 是正在运行的卸载器自身，无法在 Execute 中删除
+	// （Windows 锁定运行中的 exe），由 After 创建的自删除脚本在进程退出后清理。
+	// 此处若强行删除必然失败并中断整个卸载流程。
 	paths := []string{
 		filepath.Join(installPath, "lib"),
 		filepath.Join(installPath, "data"),
-		filepath.Join(installPath, "Uninstall.exe"),
 	}
 
 	for i := range paths {
@@ -291,6 +227,7 @@ func (s *deleteFilesStep) Execute(ctx context.Context, progress task.Progress) e
 		progress.OnProgress(ctx, s, "", float64(i+1)/float64(len(paths)))
 	}
 
+	uninstallLog.write("[步骤] 卸载程序自身将在退出后由自删除脚本清理")
 	progress.OnProgress(ctx, s, "", 1)
 
 	return nil
@@ -326,7 +263,15 @@ func (s *deletePM2DataStep) Before(_ context.Context) error {
 	return nil
 }
 
-func (s *deletePM2DataStep) Execute(_ context.Context, _ task.Progress) error {
+func (s *deletePM2DataStep) Execute(ctx context.Context, _ task.Progress) error {
+	serviceName := "pm2.exe"
+	uninstallLog.write(fmt.Sprintf("[步骤] 停止服务 %s ...", serviceName))
+	if err := stopAndDeleteService(serviceName, 300); err != nil {
+		uninstallLog.write(fmt.Sprintf("[步骤] %v", err))
+		return err
+	}
+	uninstallLog.write(fmt.Sprintf("[步骤] 服务 %s 已停止并删除", serviceName))
+
 	pm2DataDir := `C:\ProgramData\pm2`
 	if v := os.Getenv("PM2_HOME"); v != "" {
 		pm2DataDir = filepath.Dir(v)
@@ -346,6 +291,13 @@ func (s *deletePM2DataStep) Execute(_ context.Context, _ task.Progress) error {
 	// PM2_HOME
 	// PM2_INSTALL_DIRECTORY
 	// PM2_SERVICE_DIRECTORY
+
+	configs, _ := ctx.Value(task.TaskConfigsCtxKey).(uninstall.UninstallConfigs)
+
+	_ = utils.DeleteEnvironment("PM2_HOME")
+	_ = utils.DeleteEnvironment("PM2_INSTALL_DIRECTORY")
+	_ = utils.DeleteEnvironment("PM2_SERVICE_DIRECTORY")
+	_ = utils.DeleteFromEnvironment("PATH", filepath.Join(configs.Path, "lib", "node"))
 
 	return nil
 }
@@ -393,20 +345,32 @@ func fileExists(path string) bool {
 }
 
 // createSelfDeleteScript 写入并执行自删除批处理脚本。
+// 卸载器运行期间 Windows 锁定其自身 exe，无法直接删除；脚本轮询等待卸载器
+// 进程退出（最多 60 秒）后，删除整个安装目录（含 Uninstall.exe、installLog、
+// credentials.txt 等残留），最后删除脚本自身。
 func createSelfDeleteScript(installPath string) {
 	scriptPath := filepath.Join(os.TempDir(), "kesi_uninstall_cleanup.bat")
 	script := fmt.Sprintf(`@echo off
-timeout /t 3 /nobreak >nul
-rd /s /q "%s" 2>nul
+rem 等待卸载器进程退出（最多 60 秒），运行中的 exe 被 Windows 锁定无法删除
+set /a tries=0
+:waitloop
+tasklist /fi "imagename eq Uninstall.exe" 2>nul | find /i "Uninstall.exe" >nul
+if errorlevel 1 goto cleanup
+set /a tries+=1
+if %%tries%% geq 60 goto cleanup
+timeout /t 1 /nobreak >nul
+goto waitloop
+:cleanup
+rd /s /q "%s\Uninstall.exe" 2>nul
 del /f /q "%%~f0"
-`, filepath.Join(installPath, "Uninstall.exe"))
+`, installPath)
 
 	if err := os.WriteFile(scriptPath, []byte(script), 0o644); err != nil {
 		slog.Warn("写入自删除脚本失败", "err", err)
 		return
 	}
 
-	cmd := exec.Command("cmd", "/c", "start", "/b", scriptPath)
+	cmd := exec.Command("cmd", "/c", "start", "/b", "", scriptPath)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	_ = cmd.Run()
 }

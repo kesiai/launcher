@@ -19,6 +19,7 @@ var packageFile embed.FS
 var _ install.InstallService = (*windowsOfflineInstallService)(nil)
 var _ task.Step = (*envCheckStep)(nil)
 var _ task.Step = (*initServiceStep)(nil)
+var _ task.Step = (*releaseUninstallerStep)(nil)
 var _ task.Step = (*registryStep)(nil)
 
 func NewWindowsLiteOfflineService() install.InstallService {
@@ -28,6 +29,7 @@ func NewWindowsLiteOfflineService() install.InstallService {
 			common.NewUnpackEmbedPackage(packageFile),
 			&common.UnpackPackage{},
 			&initServiceStep{},
+			&releaseUninstallerStep{},
 			&registryStep{},
 		},
 	}

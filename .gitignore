@@ -14,3 +14,5 @@ build/android/gen/
 Package.zip
 # Windows syso (generated per-binary into cmd/<binary>/ before each build)
 *.syso
+# Embedded uninstaller (built by `task embed:uninstaller` before the installer)
+Uninstall.exe

@@ -15,6 +15,7 @@ import (
 var _ install.InstallService = (*windowsOnlineInstallService)(nil)
 var _ task.Step = (*envCheckStep)(nil)
 var _ task.Step = (*initServiceStep)(nil)
+var _ task.Step = (*releaseUninstallerStep)(nil)
 var _ task.Step = (*registryStep)(nil)
 
 func NewWindowsLiteOnlineService() install.InstallService {
@@ -24,6 +25,7 @@ func NewWindowsLiteOnlineService() install.InstallService {
 			&common.DownloadSetupPackage{},
 			&common.UnpackPackage{},
 			&initServiceStep{},
+			&releaseUninstallerStep{},
 			&registryStep{},
 		},
 	}

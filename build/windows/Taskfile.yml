@@ -40,11 +40,51 @@ tasks:
       # Default to CGO_ENABLED=0 if not explicitly set
       CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
 
+  # embed:uninstaller 先构建卸载器，并把产物放到 internal/install/windows/lite/Uninstall.exe，
+  # 供安装器 //go:embed 内嵌。安装时由 release-uninstaller 步骤释放到安装目录。
+  # 编译卸载器本身（BINARY=uninstall/windows）时通过 status 跳过，避免自引用。
+  embed:uninstaller:
+    summary: Builds the uninstaller and embeds it for the installer (skipped when building the uninstaller itself)
+    dir: '{{.ROOT_DIR}}'
+    status:
+      # 编译目标就是卸载器自身 → 跳过（status 为 true 表示 up to date，不执行也不污染 checksum 缓存）
+      - powershell -Command "if ('{{.BINARY}}' -eq 'uninstall/windows') { exit 0 } else { exit 1 }"
+    sources:
+      - cmd/uninstall/windows/*.go
+      - internal/uninstall/**/*.go
+      - internal/uninstall/assets/dist/**/*
+    generates:
+      - internal/install/windows/lite/Uninstall.exe
+    cmds:
+      - cmd: powershell -Command "wails3 task windows:build:uninstaller; if (-not (Test-Path '{{.BIN_DIR}}/windows.exe')) { exit 1 }; Copy-Item '{{.BIN_DIR}}/windows.exe' 'internal/install/windows/lite/Uninstall.exe' -Force"
+        platforms: [windows]
+      - cmd: |
+          wails3 task windows:build:uninstaller
+          test -f '{{.BIN_DIR}}/windows.exe'
+          cp '{{.BIN_DIR}}/windows.exe' 'internal/install/windows/lite/Uninstall.exe'
+        platforms: [linux, darwin]
+
+  # build:uninstaller 构建独立卸载器（cmd/uninstall/windows），不走 embed:uninstaller 依赖。
+  build:uninstaller:
+    summary: Builds the standalone uninstaller binary
+    cmds:
+      - task: build:native
+        vars:
+          BINARY: uninstall/windows
+          FRONTEND: uninstall
+          FRONTEND_DIR: internal/uninstall/assets
+          OUTPUT_NAME: windows
+          ARCH: '{{.ARCH}}'
+          DEV: '{{.DEV}}'
+
   build:native:
     summary: Builds the application using native Go cross-compilation
     internal: true
     deps:
       - task: common:go:mod:tidy
+      - task: embed:uninstaller
+        vars:
+          BINARY: '{{.BINARY}}'
       - task: common:build:frontend
         vars:
           BUILD_FLAGS:

@@ -3,8 +3,8 @@ package lite
 import (
 	"context"
 	"fmt"
+	"io"
 	"kesi/launcher/internal/install"
-	"kesi/launcher/internal/install/windows"
 	"kesi/launcher/pkg/config"
 	"kesi/launcher/pkg/task"
 	"kesi/launcher/pkg/utils"
@@ -92,12 +92,20 @@ func (i *initServiceStep) Prepare(ctx context.Context) (bool, error) {
 }
 
 func (i *initServiceStep) Before(ctx context.Context) error {
+	configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
+	nodePath := filepath.FromSlash(filepath.ToSlash(filepath.Join(configs.Path, "lib", "node")))
+	if err := utils.AppendEnvironment("PATH", nodePath); err != nil {
+		return fmt.Errorf("设置 NODE 环境变量失败: %+v", err)
+	}
+	if err := utils.AppendProcessEnvironment("PATH", nodePath); err != nil {
+		return fmt.Errorf("设置进程 NODE 环境变量失败: %+v", err)
+	}
 	return nil
 }
 
 func (i *initServiceStep) Execute(ctx context.Context, progress task.Progress) error {
 	configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
-	cred, err := windows.InitServices(ctx, i, configs.Path, progress)
+	cred, err := InitServices(ctx, i, configs.Path, progress)
 	if err != nil {
 		return err
 	}
@@ -111,6 +119,63 @@ func (i *initServiceStep) After(ctx context.Context) error {
 
 func (i *initServiceStep) Finally(ctx context.Context, success bool) {
 
+}
+
+// releaseUninstallerStep 释放内嵌的卸载程序到安装目录。
+// 卸载器在打包阶段先编译（task embed:uninstaller），放置到本包的 Uninstall.exe，
+// 由安装器 //go:embed 内嵌；安装时释放为 <安装目录>/Uninstall.exe，
+// 注册表的 UninstallString 即指向该文件。
+type releaseUninstallerStep struct{}
+
+func (r *releaseUninstallerStep) Name() string {
+	return "release-uninstaller"
+}
+
+func (r *releaseUninstallerStep) Title() string {
+	return "安装卸载程序"
+}
+
+func (r *releaseUninstallerStep) Prepare(ctx context.Context) (bool, error) {
+	return true, nil
+}
+
+func (r *releaseUninstallerStep) Before(ctx context.Context) error {
+	return nil
+}
+
+func (r *releaseUninstallerStep) Execute(ctx context.Context, progress task.Progress) error {
+	configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
+
+	src, err := Uninstall.Open("Uninstall.exe")
+	if err != nil {
+		return fmt.Errorf("读取内嵌卸载程序失败, %+v", err)
+	}
+	defer src.Close()
+
+	target, err := os.OpenFile(filepath.Join(configs.Path, "Uninstall.exe"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0755)
+	if err != nil {
+		return fmt.Errorf("释放卸载程序失败, %+v", err)
+	}
+	defer target.Close()
+
+	if _, err := io.Copy(target, src); err != nil {
+		return fmt.Errorf("释放卸载程序失败, %+v", err)
+	}
+
+	slog.Info("释放卸载程序: 完成")
+	progress.OnProgress(ctx, r, "", 1)
+	return nil
+}
+
+func (r *releaseUninstallerStep) After(ctx context.Context) error {
+	return nil
+}
+
+func (r *releaseUninstallerStep) Finally(ctx context.Context, success bool) {
+	if !success {
+		configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
+		_ = os.Remove(filepath.Join(configs.Path, "Uninstall.exe"))
+	}
 }
 
 // 写入注册表
