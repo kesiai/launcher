@@ -39,6 +39,13 @@ type windowsOfflineInstallService struct {
 	steps []task.Step
 }
 
+func (s *windowsOfflineInstallService) GetConfig() install.InstallConfig {
+	return install.InstallConfig{
+		DefaultInstallPath:       "C:\\kesi",
+		DisableSelectInstallPath: false,
+	}
+}
+
 func (s *windowsOfflineInstallService) GetSystemInfo() (install.SystemInfo, error) {
 	return install.SystemInfo{
 		Name:            config.SystemName,

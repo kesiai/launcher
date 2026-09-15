@@ -38,6 +38,8 @@ type InstallConfigs struct {
 }
 
 type InstallService interface {
+	// GetConfig 安装配置
+	GetConfig() InstallConfig
 	// CheckInstallation 检查是否已经安装平台
 	CheckInstallation(ctx context.Context) (InstallationStatus, error)
 	// GetSystemInfo 获取当前安装包信息

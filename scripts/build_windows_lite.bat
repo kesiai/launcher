@@ -1,5 +1,6 @@
 @echo off
 
-wails3 task build BINARY=install/windows_lite_offline
+SET WAKE_DEBUG=true
+SET WAKE_VERBOSE=true
 
-wails3 task build BINARY=install/windows_lite_online
+wails3 task build:all

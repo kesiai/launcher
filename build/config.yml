@@ -6,7 +6,7 @@ version: '3'
 # This information is used to generate the build assets.
 info:
   companyName: "KESI" # The name of the company
-  productName: "KESI Launcher" # The name of the application
+  productName: "企业级 IoT AI 综合管理平台" # The name of the application
   productIdentifier: "com.kesi.launcher" # The unique product identifier
   description: "KESI 系统启动器：检查系统安装状态，直达系统页面或引导安装" # The application description
   copyright: "(c) 2025, KESI" # Copyright text
@@ -31,11 +31,12 @@ info:
 #   comments: "Some Product Comments"
 
 # Dev mode configuration.
-# NOTE: the project is multi-binary now (cmd/install/windows_lite_*/main.go and
-# cmd/uninstall/windows/main.go). `wails3 dev` defaults to a single main.go, so
-# for the online installer we point it at cmd/install/windows_lite_online/main.go.
-# For other binaries, prefer `task dev:install:offline` / `task dev:uninstall`,
-# which drive vite + go run directly through the Taskfile.
+# NOTE: the project is multi-binary now (cmd/<variant>/{install,uninstall}/main.go).
+# `wails3 dev` 的 executes 必须显式指定 BINARY —— bindings 生成器不带包路径时会回退到
+# 项目根目录（没有 root main.go，分析不到任何 Service），而 -clean=true 会先清空
+# bindings 目录，导致 assets/bindings 只剩 wails 事件桩文件、kesi 的绑定全部丢失。
+# dev_mode 只服务默认二进制（lite 在线安装器）；其他二进制请用
+# `task dev:install:offline` / `task dev:uninstall`，它们经由 Taskfile 传参，不受影响。
 dev_mode:
   root_path: .
   log_level: warn
@@ -57,11 +58,13 @@ dev_mode:
       - "*.ts" # TypeScript files in the frontend assets are watched separately by the frontend dev server.
     git_ignore: true
   executes:
-    - cmd: wails3 build DEV=true
+    # 经由 Taskfile 构建：generate:bindings 会用 ./cmd/{{.BINARY}} 包路径，
+    # 保证 kesi/launcher/... 的绑定正常生成。
+    - cmd: wails3 task build DEV=true BINARY=windows_lite_online/install
       type: blocking
-    - cmd: wails3 task common:dev:frontend
+    - cmd: wails3 task common:dev:frontend FRONTEND_DIR=internal/install/assets VITE_PORT=9245
       type: background
-    - cmd: wails3 task run
+    - cmd: wails3 task run BINARY=windows_lite_online/install
       type: primary
 
 # File Associations

@@ -37,6 +37,11 @@ func NewLauncherService(svc InstallService) *LauncherService {
 	}
 }
 
+// GetConfig 获取当前系统的安装配置
+func (s *LauncherService) GetConfig() InstallConfig {
+	return s.svc.GetConfig()
+}
+
 // GetSteps 获取当前系统的安装步骤列表
 func (s *LauncherService) GetSteps() ([]InstallStepStatus, error) {
 	return s.steps, nil
@@ -179,7 +184,7 @@ func (s *LauncherService) EnterSystem() error {
 }
 
 // UninstallSystem 启动独立卸载程序（安装目录下的 Uninstall.exe，路径来自注册表），
-// 然后退出启动器。卸载流程由独立二进制（cmd/uninstall/windows）完成。
+// 然后退出启动器。卸载流程由同安装方式的独立卸载器（cmd/<variant>/uninstall）完成。
 func (s *LauncherService) UninstallSystem() (InstallResult, error) {
 	if uninstallFn != nil {
 		return uninstallFn()

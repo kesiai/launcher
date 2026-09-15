@@ -29,6 +29,14 @@ type SystemInfo struct {
 	LauncherVersion string `json:"launcherVersion"`
 }
 
+// InstallConfig 安装配置
+type InstallConfig struct {
+	// 默认安装路径
+	DefaultInstallPath string `json:"defaultInstallPath"`
+	// 禁止选择安装路径
+	DisableSelectInstallPath bool `json:"disableSelectInstallPath"`
+}
+
 // InstallStep 安装步骤状态。
 type InstallStep struct {
 	ID    string `json:"id"`

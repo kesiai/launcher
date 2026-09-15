@@ -8,11 +8,11 @@ vars:
   CROSS_IMAGE: wails-cross
 
   # Multi-binary: inherit defaults from common Taskfile so callers can override.
-  BINARY: '{{.BINARY | default "install/windows_lite_online"}}'
+  BINARY: '{{.BINARY | default "windows_lite_online/install"}}'
   FRONTEND: '{{.FRONTEND | default "install"}}'
   FRONTEND_DIR: '{{.FRONTEND_DIR | default (printf "internal/%s/assets" .FRONTEND)}}'
   GO_PACKAGE: '{{.GO_PACKAGE | default (printf "kesi/launcher/cmd/%s" .BINARY)}}'
-  OUTPUT_NAME: '{{.OUTPUT_NAME | default (.BINARY | splitList "/" | last)}}'
+  OUTPUT_NAME: '{{.OUTPUT_NAME | default (.BINARY | splitList "/" | first)}}'
 
 tasks:
   build:

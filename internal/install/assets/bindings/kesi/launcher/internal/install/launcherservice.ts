@@ -21,7 +21,7 @@ import * as $models from "./models.js";
  * （例如探测系统服务端口 / 健康检查接口 / 安装目录等）。
  */
 export function CheckInstallation(): $CancellablePromise<$models.InstallationStatus> {
-    return $Call.ByID(3395260097);
+    return $Call.ByName("kesi/launcher/internal/install.LauncherService.CheckInstallation");
 }
 
 /**
@@ -32,21 +32,28 @@ export function CheckInstallation(): $CancellablePromise<$models.InstallationSta
  * 因为窗口对象定义在 main 包中。
  */
 export function EnterSystem(): $CancellablePromise<void> {
-    return $Call.ByID(2769282082);
+    return $Call.ByName("kesi/launcher/internal/install.LauncherService.EnterSystem");
+}
+
+/**
+ * GetConfig 获取当前系统的安装配置
+ */
+export function GetConfig(): $CancellablePromise<$models.InstallConfig> {
+    return $Call.ByName("kesi/launcher/internal/install.LauncherService.GetConfig");
 }
 
 /**
  * GetSteps 获取当前系统的安装步骤列表
  */
 export function GetSteps(): $CancellablePromise<$models.InstallStepStatus[] | null> {
-    return $Call.ByID(3137311840);
+    return $Call.ByName("kesi/launcher/internal/install.LauncherService.GetSteps");
 }
 
 /**
  * GetSystemInfo 返回系统信息。
  */
 export function GetSystemInfo(): $CancellablePromise<$models.SystemInfo> {
-    return $Call.ByID(1916116788);
+    return $Call.ByName("kesi/launcher/internal/install.LauncherService.GetSystemInfo");
 }
 
 /**
@@ -56,20 +63,20 @@ export function GetSystemInfo(): $CancellablePromise<$models.SystemInfo> {
  * 进度事件契约：通过 "install:progress" 事件推送 InstallProgress。
  */
 export function InstallSystem(installPath: string): $CancellablePromise<$models.InstallResult> {
-    return $Call.ByID(3412904695, installPath);
+    return $Call.ByName("kesi/launcher/internal/install.LauncherService.InstallSystem", installPath);
 }
 
 /**
  * QuitApp 退出启动器。
  */
 export function QuitApp(): $CancellablePromise<void> {
-    return $Call.ByID(422620947);
+    return $Call.ByName("kesi/launcher/internal/install.LauncherService.QuitApp");
 }
 
 /**
  * UninstallSystem 启动独立卸载程序（安装目录下的 Uninstall.exe，路径来自注册表），
- * 然后退出启动器。卸载流程由独立二进制（cmd/uninstall/windows）完成。
+ * 然后退出启动器。卸载流程由同安装方式的独立卸载器（cmd/<variant>/uninstall）完成。
  */
 export function UninstallSystem(): $CancellablePromise<$models.InstallResult> {
-    return $Call.ByID(2370273098);
+    return $Call.ByName("kesi/launcher/internal/install.LauncherService.UninstallSystem");
 }

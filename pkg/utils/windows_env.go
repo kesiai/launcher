@@ -1,3 +1,5 @@
+//go:build windows
+
 package utils
 
 import (
@@ -54,7 +56,7 @@ func AppendEnvironment(key string, value string) error {
 		return fmt.Errorf("查看当前环境变量 %s 失败: %v", key, err)
 	}
 
-	slog.Info("追加环境变量: 当前值, %s=%s", key, envValue)
+	slog.Info(fmt.Sprintf("追加环境变量: 当前值, %s=%s", key, envValue))
 
 	envValues := strings.SplitSeq(envValue, ";")
 	for pv := range envValues {

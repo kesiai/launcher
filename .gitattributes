@@ -1,0 +1,7 @@
+# 这些文件被 bake 进 docker 镜像 / 在 WSL、容器内作为可执行脚本运行，
+# 若被 Windows autocrlf 转成 CRLF，会破坏 heredoc 内嵌脚本的 shebang（#!/bin/sh\r）
+# 导致 `exec: no such file or directory`。强制 LF。
+build/docker/Dockerfile.cross text eol=lf
+build/docker/Dockerfile.server text eol=lf
+scripts/*.sh text eol=lf
+*.sh text eol=lf

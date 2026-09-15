@@ -8,44 +8,76 @@ vars:
   # by `wails3 build GOOS=...` (or the GOOS env var) for cross-compilation. The
   # tasks below dispatch to the matching platform Taskfile via this variable.
   GOOS: '{{.GOOS | default OS}}'
+  GOARCH: '{{.GOARCH | default ARCH}}'
 
   # --- Multi-binary support -------------------------------------------------
-  # BINARY selects which cmd/<BINARY>/main.go entrypoint to compile.
+  # cmd/ 按安装方式划分目录：cmd/<variant>/{install,uninstall}/main.go。
+  # BINARY 是相对 cmd/ 的子目录（variant + 入口），如 windows_lite_online/install。
   # Default is the online installer (downloads Package.zip); override with
-  # `task windows BINARY=install/windows_lite_offline` for the embedded one,
+  # `task windows BINARY=windows_lite_offline/install` for the embedded one,
   # or `task uninstall:windows` for the uninstaller.
-  BINARY: '{{.BINARY | default "install/windows_lite_online"}}'
+  BINARY: '{{.BINARY | default "windows_lite_online/install"}}'
   # FRONTEND selects which internal/<FRONTEND>/assets/ to build/ship.
-  # Both installers share `install`; the uninstaller uses `uninstall`.
+  # All installers share `install`; the uninstaller uses `uninstall`.
   FRONTEND: '{{.FRONTEND | default "install"}}'
   FRONTEND_DIR: 'internal/{{.FRONTEND}}/assets'
   # Go import path for the selected binary.
   GO_PACKAGE: 'kesi/launcher/cmd/{{.BINARY}}'
-  # Output executable name derived from the last segment of BINARY
-  # (e.g. install/windows_lite_online → windows_lite_online).
-  OUTPUT_NAME: '{{.BINARY | splitList "/" | last}}'
+  # Output executable name: variant 名（BINARY 去掉 /install 或 /uninstall 段），
+  # e.g. windows_lite_online/install → windows_lite_online。
+  OUTPUT_NAME: '{{.BINARY | splitList "/" | first}}'
   # Vite dev port: install → 9245, uninstall → 9246 (matches vite.config.ts).
   VITE_PORT: '{{if eq .FRONTEND "uninstall"}}9246{{else}}9245{{end}}'
 
 includes:
-  common: ./build/Taskfile.yml
-  windows: ./build/windows/Taskfile.yml
-  darwin: ./build/darwin/Taskfile.yml
-  linux: ./build/linux/Taskfile.yml
-  ios: ./build/ios/Taskfile.yml
-  android: ./build/android/Taskfile.yml
+  common:
+    taskfile: ./build/Taskfile.yml
+  windows:
+    taskfile: ./build/windows/Taskfile.yml
+  darwin:
+    taskfile: ./build/darwin/Taskfile.yml
+  linux:
+    taskfile: ./build/linux/Taskfile.yml
+  ios:
+    taskfile: ./build/ios/Taskfile.yml
+  android:
+    taskfile: ./build/android/Taskfile.yml
 
 tasks:
   build:
-    summary: Builds the application
+    summary: Builds the application (default online installer, override with BINARY)
+    # 只传原始输入（BINARY/FRONTEND），派生变量（OUTPUT_NAME/GO_PACKAGE/FRONTEND_DIR 等）
+    # 由平台 Taskfile 根据 BINARY 自行计算 —— 在这里传 '{{.OUTPUT_NAME}}' 会在根作用域
+    # 提前求值（默认 variant），遮蔽子 Taskfile 针对当前 BINARY 的重算，导致
+    # build:all 连续构建多个变体时产物名固定为 windows_lite_online.exe 互相覆盖。
     cmds:
       - task: "{{.GOOS}}:build"
         vars:
           BINARY: '{{.BINARY}}'
           FRONTEND: '{{.FRONTEND}}'
-          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
-          GO_PACKAGE: '{{.GO_PACKAGE}}'
-          OUTPUT_NAME: '{{.OUTPUT_NAME}}'
+          GOARCH: '{{.GOARCH}}'
+
+  # build:all 构建【全部目标平台】的安装方式安装器（含各自内嵌的卸载器）：
+  #   windows : windows_lite_online / windows_lite_offline / windows_lite_supervisor_offline
+  #   linux   : linux_arm64_lite_supervisor_offline (arm64)
+  # 产物：bin/windows_lite_*.exe + bin/linux_arm64_lite_supervisor_offline
+  # 注意：
+  # 1. 必须逐个以【独立子进程】调 wails3 task —— go-task 在同一进程内多次执行同名任务时，
+  #    全局派生变量（OUTPUT_NAME/FRONTEND_DIR/UNINSTALL_*）只按入口 CLI 求值一次，
+  #    同进程换 BINARY 再调 build 会拿到默认 variant 的值。子命令非零退出时 go-task
+  #    自会失败中止，无需套 powershell `$?` 检查（双引号里 $? 会被外层 shell 提前展开成 0）。
+  # 2. 顺序：windows 在前、linux 在后 —— 即便本机缺 docker/代码未移植导致 linux 步失败，
+  #    windows 产物也已先生成完毕。linux 步跨平台需 docker + wails-cross 镜像
+  #    （build/linux 会按其 precondition 报缺什么）。
+  # 3. windows 步不再经根 build 的 {{.GOOS}} 分发（那会把本任务绑到当前主机 OS），
+  #    直接显式 windows:build / linux:build。
+  build:all:
+    summary: Builds all install variants for all target platforms (windows + linux arm64)
+    cmds:
+#      - cmd: wails3 task windows:build BINARY=windows_lite_online/install
+#      - cmd: wails3 task windows:build BINARY=windows_lite_offline/install
+      - cmd: wails3 task windows:build BINARY=windows_lite_supervisor_offline/install
+#      - cmd: wails3 task linux:build ARCH=arm64 BINARY=linux_arm64_lite_supervisor_offline/install
 
   package:
     summary: Packages a production build of the application
@@ -71,7 +103,7 @@ tasks:
   dev:install:
     summary: Runs the installer in development mode
     vars:
-      BINARY: '{{.BINARY | default "install/windows_lite_online"}}'
+      BINARY: '{{.BINARY | default "windows_lite_online/install"}}'
       FRONTEND: install
     cmds:
       - task: common:dev:frontend
@@ -86,7 +118,7 @@ tasks:
   dev:install:offline:
     summary: Runs the offline installer in development mode
     vars:
-      BINARY: install/windows_lite_offline
+      BINARY: windows_lite_offline/install
       FRONTEND: install
     cmds:
       - task: common:dev:frontend
@@ -99,7 +131,7 @@ tasks:
   dev:uninstall:
     summary: Runs the uninstaller in development mode
     vars:
-      BINARY: uninstall/windows
+      BINARY: '{{.BINARY | default "windows_lite_online/uninstall"}}'
       FRONTEND: uninstall
     cmds:
       - task: common:dev:frontend
@@ -109,22 +141,18 @@ tasks:
       - cmd: wails3 dev -config ./build/config.yml -port 9246
         bg: true
 
+  # uninstall:windows 构建 <variant> 的卸载器（默认 lite 在线版）。
+  # 产物 bin/<variant>.exe。注意：必须用【独立子进程】调用 windows:build:uninstaller，
+  # 并在 CLI 上传 BINARY / FRONTEND=uninstall —— go-task 的派生全局变量
+  # （OUTPUT_NAME / FRONTEND_DIR / UNINSTALL_*）只在进程入口按 CLI 变量解析一次，
+  # 若在本进程内 task 链里换 BINARY，会拿到入口默认 variant 的值（见 build:all 注释）。
   uninstall:windows:
-    summary: Convenience task that builds the uninstaller for Windows
+    summary: Convenience task that builds a variant's uninstaller for Windows
     vars:
-      BINARY: uninstall/windows
-      FRONTEND: uninstall
-      FRONTEND_DIR: internal/uninstall/assets
-      GO_PACKAGE: kesi/launcher/cmd/uninstall/windows
-      OUTPUT_NAME: windows
+      # VARIANT 取 BINARY 首段；BINARY 未传（或传入的是 install 入口）都归一到 <variant>/uninstall。
+      VARIANT: '{{.BINARY | default "windows_lite_online/uninstall" | splitList "/" | first}}'
     cmds:
-      - task: windows:build
-        vars:
-          BINARY: uninstall/windows
-          FRONTEND: uninstall
-          FRONTEND_DIR: internal/uninstall/assets
-          GO_PACKAGE: kesi/launcher/cmd/uninstall/windows
-          OUTPUT_NAME: windows
+      - cmd: wails3 task windows:build:uninstaller BINARY={{.VARIANT}}/uninstall FRONTEND=uninstall
 
   setup:docker:
     summary: Builds Docker image for cross-compilation (~800MB download)

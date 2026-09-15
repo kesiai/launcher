@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=windows_lite_online
+Exec=windows_lite_online
+Icon=windows_lite_online
+Categories=Development;
+Terminal=false
+Keywords=wails
+Version=1.0
+StartupNotify=false

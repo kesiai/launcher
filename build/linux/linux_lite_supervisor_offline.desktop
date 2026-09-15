@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=linux_lite_supervisor_offline
+Exec=linux_lite_supervisor_offline
+Icon=linux_lite_supervisor_offline
+Categories=Development;
+Terminal=false
+Keywords=wails
+Version=1.0
+StartupNotify=false

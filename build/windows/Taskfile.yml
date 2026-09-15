@@ -15,17 +15,31 @@ vars:
   CROSS_IMAGE: wails-cross
 
   # Multi-binary: inherit defaults from common Taskfile so callers can override.
-  BINARY: '{{.BINARY | default "install/windows_lite_online"}}'
+  BINARY: '{{.BINARY | default "windows_lite_online/install"}}'
   FRONTEND: '{{.FRONTEND | default "install"}}'
   FRONTEND_DIR: '{{.FRONTEND_DIR | default (printf "internal/%s/assets" .FRONTEND)}}'
   GO_PACKAGE: '{{.GO_PACKAGE | default (printf "kesi/launcher/cmd/%s" .BINARY)}}'
-  OUTPUT_NAME: '{{.OUTPUT_NAME | default (.BINARY | splitList "/" | last)}}'
+  OUTPUT_NAME: '{{.OUTPUT_NAME | default (.BINARY | splitList "/" | first)}}'
+  # 卸载器按安装方式配对内嵌：
+  #   windows_lite_online|windows_lite_offline → internal/install/windows/lite
+  #   windows_lite_supervisor_offline          → internal/install/windows/lite_supervisor
+  UNINSTALL_VARIANT: '{{.BINARY | splitList "/" | first}}'
+  UNINSTALL_EMBED_DIR: '{{if eq .UNINSTALL_VARIANT "windows_lite_supervisor_offline"}}internal/install/windows/lite_supervisor{{else}}internal/install/windows/lite{{end}}'
 
 tasks:
+  # build 是安装器入口（BINARY=<variant>/install）。卸载器构建走 build:uninstaller。
+  # embed:uninstaller 必须在 build:native（go build 内嵌 Uninstall.exe）【之前】串行完成，
+  # 故放 cmds 首位而不是 deps —— deps 与 cmds 并发，go build 会在 embed 写文件途中
+  # 读取 Uninstall.exe 而报 "unexpected length" 错。
   build:
-    summary: Builds the application for Windows
+    summary: Builds the Windows installer binary (BINARY=<variant>/install)
     cmds:
+      - task: embed:uninstaller
+        vars:
+          BINARY: '{{.BINARY}}'
       # Auto-detect CGO: if CGO_ENABLED=1, use Docker; otherwise use native Go cross-compile
+      # 只传原始输入（BINARY/FRONTEND），派生变量（FRONTEND_DIR/OUTPUT_NAME 等）由
+      # build:native/build:docker 依各自进程文件级全局求值。
       - task: '{{if and (ne OS "windows") (eq .CGO_ENABLED "1")}}build:docker{{else}}build:native{{end}}'
         vars:
           ARCH: '{{.ARCH}}'
@@ -34,57 +48,59 @@ tasks:
           OBFUSCATED: '{{.OBFUSCATED}}'
           GARBLE_ARGS: '{{.GARBLE_ARGS}}'
           BINARY: '{{.BINARY}}'
-          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
-          OUTPUT_NAME: '{{.OUTPUT_NAME}}'
+          FRONTEND: '{{.FRONTEND}}'
     vars:
       # Default to CGO_ENABLED=0 if not explicitly set
       CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
 
-  # embed:uninstaller 先构建卸载器，并把产物放到 internal/install/windows/lite/Uninstall.exe，
-  # 供安装器 //go:embed 内嵌。安装时由 release-uninstaller 步骤释放到安装目录。
-  # 编译卸载器本身（BINARY=uninstall/windows）时通过 status 跳过，避免自引用。
+  # embed:uninstaller 构建【当前安装方式对应的】卸载器（独立子进程），并把产物拷贝到
+  # internal/install/windows/{lite|lite_supervisor}/Uninstall.exe 供安装器 //go:embed 内嵌。
+  # 安装时由 release-uninstaller 步骤释放到安装目录，注册表 UninstallString 指向它。
+  # 配对关系：windows_lite_supervisor_offline ↔ lite_supervisor，其余（lite 在线/离线）↔ lite。
+  # 只在 build（安装器入口）的 deps 里触发；BINARY=*/uninstall 时通过 status 跳过，
+  # 卸载器构建路径（build:uninstaller → build:native）不经过本任务 → 结构上无递归。
+  # 每次安装器构建都重跑子进程，保证 Uninstall.exe 与当前 variant 一致且最新。
   embed:uninstaller:
-    summary: Builds the uninstaller and embeds it for the installer (skipped when building the uninstaller itself)
+    summary: Builds the variant's uninstaller and embeds it for the installer (skipped when building an uninstaller itself)
     dir: '{{.ROOT_DIR}}'
     status:
-      # 编译目标就是卸载器自身 → 跳过（status 为 true 表示 up to date，不执行也不污染 checksum 缓存）
-      - powershell -Command "if ('{{.BINARY}}' -eq 'uninstall/windows') { exit 0 } else { exit 1 }"
-    sources:
-      - cmd/uninstall/windows/*.go
-      - internal/uninstall/**/*.go
-      - internal/uninstall/assets/dist/**/*
-    generates:
-      - internal/install/windows/lite/Uninstall.exe
+      # 编译目标是卸载器自身（cmd/<variant>/uninstall）→ 跳过。
+      - powershell -Command "if ('{{.BINARY}}' -like '*/uninstall') { exit 0 } else { exit 1 }"
     cmds:
-      - cmd: powershell -Command "wails3 task windows:build:uninstaller; if (-not (Test-Path '{{.BIN_DIR}}/windows.exe')) { exit 1 }; Copy-Item '{{.BIN_DIR}}/windows.exe' 'internal/install/windows/lite/Uninstall.exe' -Force"
+      # 子进程 CLI 必须带上 FRONTEND=uninstall 与 BINARY=<variant>/uninstall，
+      # 否则卸载器前端目录会沿用默认 install。
+      - cmd: powershell -Command "wails3 task windows:build:uninstaller BINARY={{.UNINSTALL_VARIANT}}/uninstall FRONTEND=uninstall; if (-not (Test-Path '{{.BIN_DIR}}/{{.UNINSTALL_VARIANT}}.exe')) { exit 1 }; Copy-Item '{{.BIN_DIR}}/{{.UNINSTALL_VARIANT}}.exe' '{{.UNINSTALL_EMBED_DIR}}/Uninstall.exe' -Force"
         platforms: [windows]
       - cmd: |
-          wails3 task windows:build:uninstaller
-          test -f '{{.BIN_DIR}}/windows.exe'
-          cp '{{.BIN_DIR}}/windows.exe' 'internal/install/windows/lite/Uninstall.exe'
+          wails3 task windows:build:uninstaller BINARY='{{.UNINSTALL_VARIANT}}/uninstall' FRONTEND=uninstall
+          test -f '{{.BIN_DIR}}/{{.UNINSTALL_VARIANT}}.exe'
+          cp '{{.BIN_DIR}}/{{.UNINSTALL_VARIANT}}.exe' '{{.UNINSTALL_EMBED_DIR}}/Uninstall.exe'
         platforms: [linux, darwin]
 
-  # build:uninstaller 构建独立卸载器（cmd/uninstall/windows），不走 embed:uninstaller 依赖。
+  # build:uninstaller 构建独立卸载器（cmd/<variant>/uninstall，默认 lite 在线版）。
+  # 用法：wails3 task windows:build:uninstaller BINARY=<variant>/uninstall FRONTEND=uninstall
+  # FRONTEND=uninstall 必须显式传（卸载器独立前端，bindings 写 internal/uninstall/assets）。
+  # 直接走 build:native，不触发 embed → 无递归，也不需要 Uninstall.exe 已存在。
   build:uninstaller:
-    summary: Builds the standalone uninstaller binary
+    summary: Builds a standalone uninstaller binary for the given variant
+    vars:
+      UNINSTALL_BINARY: '{{.BINARY | default "windows_lite_online/uninstall"}}'
     cmds:
       - task: build:native
         vars:
-          BINARY: uninstall/windows
+          BINARY: '{{.UNINSTALL_BINARY}}'
           FRONTEND: uninstall
-          FRONTEND_DIR: internal/uninstall/assets
-          OUTPUT_NAME: windows
           ARCH: '{{.ARCH}}'
           DEV: '{{.DEV}}'
 
+  # build:native 纯编译：不内嵌卸载器。installer / uninstaller 都用它。
   build:native:
     summary: Builds the application using native Go cross-compilation
     internal: true
+    vars:
+      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui"{{end}}'
     deps:
       - task: common:go:mod:tidy
-      - task: embed:uninstaller
-        vars:
-          BINARY: '{{.BINARY}}'
       - task: common:build:frontend
         vars:
           BUILD_FLAGS:
@@ -94,6 +110,7 @@ tasks:
           DEV:
             ref: .DEV
           BINARY: '{{.BINARY}}'
+          FRONTEND: '{{.FRONTEND}}'
           FRONTEND_DIR: '{{.FRONTEND_DIR}}'
       - task: common:generate:icons
     preconditions:
@@ -109,8 +126,6 @@ tasks:
         platforms: [windows]
       - cmd: rm -f "cmd/{{.BINARY}}"/*.syso
         platforms: [linux, darwin]
-    vars:
-      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui"{{end}}'
     env:
       GOOS: windows
       CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
@@ -169,7 +184,7 @@ tasks:
       - wails3 generate syso -arch {{.ARCH}} -icon windows/icon.ico -manifest windows/wails.exe.manifest -info windows/info.json -out ../cmd/{{.BINARY}}/wails_windows_{{.ARCH}}.syso
     vars:
       ARCH: '{{.ARCH | default ARCH}}'
-      BINARY: '{{.BINARY | default "install/windows_lite_online"}}'
+      BINARY: '{{.BINARY | default "windows_lite_online/install"}}'
 
   create:nsis:installer:
     summary: Creates an NSIS installer

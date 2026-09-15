@@ -1,3 +1,5 @@
+//go:build windows
+
 package lite
 
 import "embed"

@@ -2,7 +2,7 @@ package main
 
 import (
 	"kesi/launcher/internal/uninstall"
-	"kesi/launcher/internal/uninstall/windows"
+	"kesi/launcher/internal/uninstall/windows_supervisor"
 	"log"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -19,7 +19,7 @@ func main() {
 		Name:        "KESI Uninstaller",
 		Description: "KESI 系统卸载程序",
 		Services: []application.Service{
-			application.NewService(uninstall.NewLauncherService(windows.NewWindowsService())),
+			application.NewService(uninstall.NewLauncherService(windows_supervisor.NewWindowsService())),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(uninstall.Frontend),
@@ -30,7 +30,7 @@ func main() {
 	})
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "KESI 系统卸载",
+		Title:            "企业级 IoT AI 综合管理平台",
 		Width:            600,
 		Height:           800,
 		BackgroundColour: application.NewRGB(6, 7, 15),

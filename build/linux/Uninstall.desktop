@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Uninstall
+Exec=Uninstall
+Icon=Uninstall
+Categories=Development;
+Terminal=false
+Keywords=wails
+Version=1.0
+StartupNotify=false

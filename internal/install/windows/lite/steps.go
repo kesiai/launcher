@@ -1,3 +1,5 @@
+//go:build windows
+
 package lite
 
 import (
@@ -202,6 +204,7 @@ func (r *registryStep) Execute(ctx context.Context, progress task.Progress) erro
 	registry := utils.RegistryInfo{
 		DisplayName:     config.SystemName,
 		DisplayVersion:  config.SystemVersion,
+		DisplayIcon:     filepath.Join(configs.Path, "Uninstall.exe"),
 		SystemType:      "Lite",
 		Publisher:       "KESI",
 		InstallAt:       time.Now().Format(time.DateTime),

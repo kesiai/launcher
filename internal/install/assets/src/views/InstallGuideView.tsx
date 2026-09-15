@@ -9,6 +9,8 @@ interface Props {
   message: string;
   installing: boolean;
   installPath: string;
+  // 是否禁用手动选择安装路径（路径仍显示，仅不可改）
+  disableSelectPath?: boolean;
   onSelectPath: () => void;
   onStart: () => void;
   onQuit: () => void;
@@ -21,7 +23,7 @@ export function StepIcon({ status }: { status: string }) {
   return <span style={{ width: 7, height: 7, borderRadius: "50%", background: "currentColor" }} />;
 }
 
-export default function InstallGuideView({ info, steps, percent, message, installing, installPath, onSelectPath, onStart, onQuit }: Props) {
+export default function InstallGuideView({ info, steps, percent, message, installing, installPath, disableSelectPath = false, onSelectPath, onStart, onQuit }: Props) {
     const current = useMemo(() => steps.find((s) => s.status === "running"), [steps]);
 
   return (
@@ -66,7 +68,12 @@ export default function InstallGuideView({ info, steps, percent, message, instal
             placeholder="请选择安装目录..."
             readOnly
           />
-          <button className="btn btn-outline" onClick={onSelectPath} disabled={installing}>
+          <button
+            className="btn btn-outline"
+            onClick={onSelectPath}
+            disabled={installing || disableSelectPath}
+            title={disableSelectPath ? "当前安装方式使用默认路径，不可修改" : undefined}
+          >
             <FolderIcon size={15} />
             选择
           </button>

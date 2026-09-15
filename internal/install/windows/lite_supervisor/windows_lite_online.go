@@ -1,3 +1,5 @@
+//go:build windows
+
 package lite_supervisor
 
 import (
@@ -31,6 +33,13 @@ func NewWindowsLiteOnlineService() install.InstallService {
 
 type windowsOnlineInstallService struct {
 	steps []task.Step
+}
+
+func (s *windowsOnlineInstallService) GetConfig() install.InstallConfig {
+	return install.InstallConfig{
+		DefaultInstallPath:       "C:\\kesi",
+		DisableSelectInstallPath: false,
+	}
 }
 
 func (s *windowsOnlineInstallService) GetSystemInfo() (install.SystemInfo, error) {

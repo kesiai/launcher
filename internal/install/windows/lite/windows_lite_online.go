@@ -35,6 +35,13 @@ type windowsOnlineInstallService struct {
 	steps []task.Step
 }
 
+func (s *windowsOnlineInstallService) GetConfig() install.InstallConfig {
+	return install.InstallConfig{
+		DefaultInstallPath:       "C:\\kesi",
+		DisableSelectInstallPath: false,
+	}
+}
+
 func (s *windowsOnlineInstallService) GetSystemInfo() (install.SystemInfo, error) {
 	return install.SystemInfo{
 		Name:            config.SystemName,

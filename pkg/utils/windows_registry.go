@@ -1,3 +1,5 @@
+//go:build windows
+
 package utils
 
 import (
@@ -12,6 +14,7 @@ import (
 type RegistryInfo struct {
 	DisplayName     string
 	DisplayVersion  string
+	DisplayIcon     string
 	SystemType      string
 	Publisher       string
 	InstallAt       string
@@ -40,6 +43,10 @@ func ReadRegistryInfo() (*RegistryInfo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("读取注册表失败, %+v", err)
 	}
+	displayIcon, _, err := k.GetStringValue("DisplayIcon")
+	if err != nil {
+		return nil, fmt.Errorf("读取注册表失败, %+v", err)
+	}
 	systemType, _, err := k.GetStringValue("SystemType")
 	if err != nil {
 		return nil, fmt.Errorf("读取注册表失败, %+v", err)
@@ -60,6 +67,7 @@ func ReadRegistryInfo() (*RegistryInfo, error) {
 	return &RegistryInfo{
 		DisplayName:     displayName,
 		DisplayVersion:  displayVersion,
+		DisplayIcon:     displayIcon,
 		SystemType:      systemType,
 		Publisher:       publisher,
 		InstallAt:       installAt,
@@ -86,6 +94,11 @@ func WriteRegistryInfo(info RegistryInfo) error {
 	}
 
 	err = k.SetStringValue("DisplayVersion", info.DisplayVersion)
+	if err != nil {
+		return fmt.Errorf("写入注册表失败: %+v", err)
+	}
+
+	err = k.SetStringValue("DisplayIcon", info.DisplayIcon)
 	if err != nil {
 		return fmt.Errorf("写入注册表失败: %+v", err)
 	}

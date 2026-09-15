@@ -1,3 +1,5 @@
+//go:build windows
+
 package lite_supervisor
 
 import (
@@ -126,7 +128,7 @@ func GenerateCredentials() Credentials {
 		SigningKey:      generateRandomString(16),
 		AK:              generateRandomString(24),
 		SK:              generateRandomString(24),
-		OperationAPIKey: generateRandomString(24),
+		OperationAPIKey: utils.GenerateOperationAPIKey(),
 	}
 }
 
@@ -263,6 +265,8 @@ func installSupervisorService(ctx context.Context, installPath string, step task
 		return fmt.Errorf("检查 %s 服务失败: %w", serviceName, err)
 	}
 
+	progress.OnProgress(ctx, step, "创建平台系统服务", 0.72)
+
 	if !exist {
 		LogInstall("Supervisor 未检测到 " + serviceName + " 服务, 安装服务")
 		slog.Info(fmt.Sprintf("Supervisor: 未检测到 %s 服务, 安装服务", serviceName))
@@ -276,6 +280,8 @@ func installSupervisorService(ctx context.Context, installPath string, step task
 		LogInstall("Supervisor 检测到 " + serviceName + " 服务, 不执行安装")
 	}
 
+	progress.OnProgress(ctx, step, "创建平台系统服务", 0.75)
+
 	running, err := utils.CheckServiceIsRunning(serviceName)
 	if err != nil {
 		return fmt.Errorf("检查 kesi-supervisor 服务失败: %w", err)
@@ -288,6 +294,8 @@ func installSupervisorService(ctx context.Context, installPath string, step task
 			return fmt.Errorf("启动 %s 服务失败: %w", serviceName, err)
 		}
 	}
+
+	progress.OnProgress(ctx, step, "创建平台系统服务", 0.78)
 
 	return nil
 }
@@ -410,7 +418,7 @@ func initInfluxDB(ctx context.Context, step task.Step, libDir, dataDir, password
 		LogInstall("InfluxDB 配置文件路径已更新")
 	}
 
-	progress.OnProgress(ctx, step, "初始化时序数据库", 0.45)
+	progress.OnProgress(ctx, step, "初始化时序数据库", 0.30)
 
 	// 启动 InfluxDB
 	LogInstall("启动 InfluxDB 服务")
@@ -427,7 +435,7 @@ func initInfluxDB(ctx context.Context, step task.Step, libDir, dataDir, password
 	LogInstall("等待 InfluxDB 就绪...")
 	time.Sleep(8 * time.Second)
 
-	progress.OnProgress(ctx, step, "初始化时序数据库", 0.50)
+	progress.OnProgress(ctx, step, "初始化时序数据库", 0.35)
 
 	// 创建管理员用户
 	if fileExists(influxExe) {
@@ -446,6 +454,10 @@ func initInfluxDB(ctx context.Context, step task.Step, libDir, dataDir, password
 
 	// 停止 InfluxDB
 	LogInstall("停止 InfluxDB 服务")
+	if cmd.Process != nil {
+		_ = cmd.Process.Kill()
+		time.Sleep(3 * time.Second)
+	}
 	killProcess("influxd.exe")
 	time.Sleep(2 * time.Second)
 
@@ -478,7 +490,7 @@ func initPostgreSQL(ctx context.Context, step task.Step, libDir, dataDir, passwo
 		return nil
 	}
 
-	progress.OnProgress(ctx, step, "初始化平台数据库", 0.70)
+	progress.OnProgress(ctx, step, "初始化平台数据库", 0.45)
 
 	// 创建密码文件
 	pwFile := filepath.Join(os.TempDir(), "pg_pwfile.txt")
@@ -497,6 +509,8 @@ func initPostgreSQL(ctx context.Context, step task.Step, libDir, dataDir, passwo
 		return fmt.Errorf("initdb 失败: %s, %w", outputTxt, err)
 	}
 	LogInstall("PostgreSQL 数据目录初始化成功")
+
+	progress.OnProgress(ctx, step, "初始化平台数据库", 0.50)
 
 	return nil
 }

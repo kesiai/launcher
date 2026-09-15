@@ -1,3 +1,5 @@
+//go:build windows
+
 package main
 
 import (
@@ -49,7 +51,7 @@ func main() {
 
 	// 启动器窗口（应用自身 UI）
 	launcherWindow = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:     "KESI Launcher",
+		Title:     "企业级 IoT AI 综合管理平台",
 		Width:     1000,
 		Height:    680,
 		MinWidth:  860,
@@ -166,7 +168,7 @@ func ReloadSystem() error {
 }
 
 // UninstallSystem 启动独立卸载程序（安装目录下的 Uninstall.exe，路径来自注册表），
-// 然后退出启动器。卸载流程由独立二进制（cmd/uninstall/windows）完成。
+// 然后退出启动器。卸载流程由同安装方式的独立卸载器（cmd/<variant>/uninstall）完成。
 func UninstallSystem() (install.InstallResult, error) {
 	registry, err := utils.ReadRegistryInfo()
 	if err != nil {

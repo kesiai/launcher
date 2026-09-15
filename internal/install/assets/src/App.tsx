@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Dialogs, Events } from "@wailsio/runtime";
 import {
   LauncherService,
+  type InstallConfig,
   type InstallResult,
   type InstallProgress,
   type InstallStepStatus,
@@ -48,17 +49,25 @@ function App() {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [installPath, setInstallPath] = useState<string>("C:\\kesi");
+  // 安装配置：默认安装路径 + 是否允许手动选择安装路径（由后端 GetConfig 下发）。
+  const [installConfig, setInstallConfig] = useState<InstallConfig | null>(null);
 
-  // 启动检查：安装状态 + 系统信息 + 安装步骤。
+  // 启动检查：安装状态 + 系统信息 + 安装步骤 + 安装配置。
   const boot = useCallback(async () => {
     setPhase({ kind: "loading" });
     try {
-      const [status, sysInfo, steps] = await Promise.all([
+      const [status, sysInfo, steps, config] = await Promise.all([
         LauncherService.CheckInstallation(),
         LauncherService.GetSystemInfo(),
         LauncherService.GetSteps(),
+        LauncherService.GetConfig(),
       ]);
       setInfo(sysInfo);
+      // 用后端默认安装路径作为初始值
+      if (config?.defaultInstallPath) {
+        setInstallPath(config.defaultInstallPath);
+      }
+      setInstallConfig(config);
       if (status.installed) {
         setPhase({ kind: "installed" });
       } else {
@@ -102,8 +111,9 @@ function App() {
     return off;
   }, []);
 
-  // 选择安装路径
+  // 选择安装路径（禁用手动选择时后端锁定默认路径，前端不弹选择框）。
   const selectInstallPath = useCallback(async () => {
+    if (installConfig?.disableSelectInstallPath) return;
     try {
       const result = await Dialogs.OpenFile({
         Title: "选择安装路径",
@@ -125,11 +135,11 @@ function App() {
     } catch (e) {
       console.error("选择路径失败:", e);
     }
-  }, []);
+  }, [installConfig?.disableSelectInstallPath]);
 
   const startInstall = useCallback(async () => {
     // 路径验证：未选择则使用默认路径，选择后检查是否包含空格
-    const finalPath = installPath || "C:\\kesi";
+    const finalPath = installPath || installConfig?.defaultInstallPath || "C:\\kesi";
     if (finalPath.includes(" ")) {
       await Dialogs.Error({
         Title: "路径错误",
@@ -154,7 +164,7 @@ function App() {
           : { kind: "error", title: "安装失败", message: errMsg(e), retry: () => void boot() }
       );
     }
-  }, [boot, installPath]);
+  }, [boot, installPath, installConfig?.defaultInstallPath]);
 
   // 进入卸载引导
   const goToUninstall = useCallback(() => {
@@ -242,6 +252,7 @@ function App() {
             message={phase.message}
             installing={phase.installing}
             installPath={installPath}
+            disableSelectPath={installConfig?.disableSelectInstallPath ?? false}
             onSelectPath={() => void selectInstallPath()}
             onStart={() => void startInstall()}
             onQuit={quit}
