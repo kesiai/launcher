@@ -18,8 +18,8 @@ var _ uninstall.UninstallService = (*linuxUninstallService)(nil)
 
 type linuxUninstallService struct{}
 
-// NewLinuxService 返回 Linux 平台的 UninstallService 实现。
-func NewLinuxService() uninstall.UninstallService {
+// NewLinuxUninstallService 返回 Linux 平台的 UninstallService 实现。
+func NewLinuxUninstallService() uninstall.UninstallService {
 	return &linuxUninstallService{}
 }
 

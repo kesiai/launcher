@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"kesi/launcher/internal/appicon"
 	"kesi/launcher/internal/install"
 	"kesi/launcher/internal/install/linux/arm64"
 	"kesi/launcher/pkg/config"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
-	"github.com/wailsapp/wails/v3/pkg/icons"
 )
 
 // 窗口引用：服务方法与托盘菜单都需要操作这些窗口，故提升为包级变量。
@@ -21,9 +21,6 @@ var (
 	systemWindow   *application.WebviewWindow
 	opsWindow      *application.WebviewWindow
 )
-
-// closeConfirming 关闭确认框展示中，防止重复弹窗。
-var closeConfirming bool
 
 func init() {
 	// 注册自定义事件：绑定生成器会为已注册事件生成强类型 TS 定义。
@@ -41,11 +38,13 @@ func main() {
 	// 注入窗口/卸载钩子：服务层（internal/install）通过钩子调用 main 包的窗口管理。
 	install.SetEnterSystemFn(EnterSystem)
 	install.SetOpenOpsFn(OpenOpsConsole)
+	install.SetHideToTrayFn(func() { launcherWindow.Hide() })
 	install.SetUninstallFn(UninstallSystem)
 
 	app := application.New(application.Options{
 		Name:        "KESI Launcher",
 		Description: "KESI 系统启动器：检查系统安装状态，直达系统页面或引导安装",
+		Icon:        appicon.Icon,
 		Services: []application.Service{
 			application.NewService(install.NewLauncherService(linux_arm64.NewLinuxLiteOfflineService())),
 		},
@@ -72,27 +71,11 @@ func main() {
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              "/",
 	})
-	// 关闭启动器窗口 → 弹窗确认后隐藏到托盘（应用保持运行，不退出）。
-	// 确认（是）→ 隐藏到托盘；取消（否）→ 保持窗口打开。
+	// 关闭启动器窗口 → 前端弹出 web 确认组件（"launcher:close-confirm" 事件）：
+	// 确认 → LauncherService.HideToTray() 隐藏到托盘；取消 → 保持窗口打开。
 	launcherWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
-		if closeConfirming {
-			return
-		}
-		closeConfirming = true
-		defer func() { closeConfirming = false }()
-
-		// 原生确认框：按钮由系统按区域设置本地化显示（中文系统为「是/否」），
-		// 回调按 "Yes"/"No" 标签匹配（Wails MessageBox 约定）。
-		dlg := app.Dialog.Question().
-			SetTitle("关闭窗口").
-			SetMessage("关闭窗口后, 不会停止平台服务. 可从托盘重新打开该窗口").
-			AttachToWindow(launcherWindow)
-		dlg.AddButton("Yes").OnClick(func() {
-			launcherWindow.Hide()
-		})
-		dlg.AddButton("No")
-		dlg.Show()
+		application.Get().Event.Emit("launcher:close-confirm")
 	})
 
 	// 系统窗口：以【顶层页面】直接加载系统地址，默认隐藏。
@@ -174,17 +157,26 @@ func ensureRoot() error {
 }
 
 // setupSystemTray 注册菜单栏（状态栏）托盘图标。
-// 系统页面是全屏窗口（无地址栏、无顶栏），"返回启动器 / 刷新系统 / 退出" 都在托盘菜单里。
+// 系统页面是全屏窗口（无地址栏、无顶栏），"打开窗口 / 刷新系统 / 退出" 都在托盘菜单里；
+// 点击托盘图标同样打开启动器窗口。
 func setupSystemTray(app *application.App) {
 	tray := app.SystemTray.New()
 	tray.SetTooltip("KESI Launcher")
+	// 托盘图标统一使用应用图标（build/appicon.png，内嵌于 internal/appicon）
 	if runtime.GOOS == "darwin" {
 		// macOS 菜单栏使用模板图标（自动适配深浅色）
-		tray.SetTemplateIcon(icons.SystrayMacTemplate)
+		tray.SetTemplateIcon(appicon.Icon)
+	} else {
+		tray.SetIcon(appicon.Icon)
 	}
 
+	// 点击托盘图标 → 打开启动器窗口
+	tray.OnClick(func() {
+		_ = BackToLauncher()
+	})
+
 	menu := app.NewMenu()
-	menu.Add("返回启动器").OnClick(func(ctx *application.Context) {
+	menu.Add("打开窗口").OnClick(func(ctx *application.Context) {
 		_ = BackToLauncher()
 	})
 	menu.Add("刷新系统").OnClick(func(ctx *application.Context) {

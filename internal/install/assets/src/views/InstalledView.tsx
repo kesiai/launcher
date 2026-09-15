@@ -76,6 +76,10 @@ export default function InstalledView({
           {serviceRunning ? <StopIcon size={15} /> : <PlayIcon size={15} />}
           {serviceRunning ? "停止服务" : "启动服务"}
         </button>
+        <button className="btn btn-ghost" onClick={onQuit}>
+          <PowerIcon size={15} />
+          退出
+        </button>
         <button
           className="btn btn-icon-danger"
           title="卸载系统"
@@ -83,10 +87,6 @@ export default function InstalledView({
           onClick={onUninstall}
         >
           <TrashIcon size={16} />
-        </button>
-        <button className="btn btn-ghost" onClick={onQuit}>
-          <PowerIcon size={15} />
-          退出
         </button>
       </div>
 

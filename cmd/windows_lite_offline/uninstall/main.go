@@ -3,6 +3,7 @@
 package main
 
 import (
+	"kesi/launcher/internal/appicon"
 	"kesi/launcher/internal/uninstall"
 	"kesi/launcher/internal/uninstall/windows"
 	"log"
@@ -20,6 +21,7 @@ func main() {
 	app := application.New(application.Options{
 		Name:        "KESI Uninstaller",
 		Description: "KESI 系统卸载程序",
+		Icon:        appicon.Icon,
 		Services: []application.Service{
 			application.NewService(uninstall.NewLauncherService(windows.NewWindowsService())),
 		},

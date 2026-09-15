@@ -37,6 +37,13 @@ type darwinOfflineInstallService struct {
 	steps []task.Step
 }
 
+func (s *darwinOfflineInstallService) GetConfig() install.InstallConfig {
+	return install.InstallConfig{
+		DefaultInstallPath:       "/Applications/Kesi",
+		DisableSelectInstallPath: false,
+	}
+}
+
 func (s *darwinOfflineInstallService) GetSystemInfo() (install.SystemInfo, error) {
 	return install.SystemInfo{
 		Name:            config.SystemName,

@@ -21,6 +21,7 @@ func Register(creator CreateInstallService) {
 var (
 	enterSystemFn func() error
 	openOpsFn     func() error
+	hideToTrayFn  func()
 	uninstallFn   func() (InstallResult, error)
 )
 
@@ -32,6 +33,11 @@ func SetEnterSystemFn(fn func() error) {
 // SetOpenOpsFn 注入"打开运维管理"的窗口处理函数（显示运维窗口并隐藏启动器）。
 func SetOpenOpsFn(fn func() error) {
 	openOpsFn = fn
+}
+
+// SetHideToTrayFn 注入"隐藏到托盘"的窗口处理函数（用户在关闭确认组件中点击确认后调用）。
+func SetHideToTrayFn(fn func()) {
+	hideToTrayFn = fn
 }
 
 // SetUninstallFn 注入卸载处理函数（启动独立卸载器并退出启动器）。

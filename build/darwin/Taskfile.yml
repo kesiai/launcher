@@ -85,6 +85,7 @@ tasks:
           Docker image '{{.CROSS_IMAGE}}' not found.
           Build it first: wails3 task setup:docker
     cmds:
+      - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
       - docker run --rm -v "{{.ROOT_DIR}}:/app" {{.DOCKER_MOUNTS}} -e APP_NAME="{{.APP_NAME}}" -e BINARY="{{.BINARY}}" -e OUTPUT_NAME="{{.OUTPUT_NAME}}" {{if .EXTRA_TAGS}}-e EXTRA_TAGS="{{.EXTRA_TAGS}}"{{end}} {{if eq .OBFUSCATED "true"}}-e OBFUSCATED=true{{end}} {{if .GARBLE_ARGS}}-e GARBLE_ARGS="{{.GARBLE_ARGS}}"{{end}} {{.CROSS_IMAGE}} darwin {{.DOCKER_ARCH}}
       - cmd: docker run --rm -v "{{.ROOT_DIR}}:/app" alpine chown -R $(id -u):$(id -g) /app/bin
         platforms: [linux, darwin]
@@ -102,13 +103,13 @@ tasks:
   build:universal:
     summary: Builds darwin universal binary (arm64 + amd64)
     deps:
-      - task: build
-        vars:
-          ARCH: amd64
-          OUTPUT: "{{.BIN_DIR}}/{{.OUTPUT_NAME}}-amd64"
-          BINARY: '{{.BINARY}}'
-          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
-          OUTPUT_NAME: '{{.OUTPUT_NAME}}'
+#      - task: build
+#        vars:
+#          ARCH: amd64
+#          OUTPUT: "{{.BIN_DIR}}/{{.OUTPUT_NAME}}-amd64"
+#          BINARY: '{{.BINARY}}'
+#          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
+#          OUTPUT_NAME: '{{.OUTPUT_NAME}}'
       - task: build
         vars:
           ARCH: arm64

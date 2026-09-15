@@ -222,6 +222,19 @@ function App() {
     setServiceHint("服务启停接口开发中，该按钮暂未生效");
   }, []);
 
+  // 关闭确认：点击原生关闭按钮时（Go 侧已 Cancel 并发事件），弹出 web 确认组件。
+  const [closeConfirm, setCloseConfirm] = useState(false);
+  useEffect(() => {
+    const off = Events.On("launcher:close-confirm", () => setCloseConfirm(true));
+    return off;
+  }, []);
+
+  // 确认关闭 → 隐藏到系统托盘（应用与平台服务保持运行）
+  const confirmClose = useCallback(() => {
+    setCloseConfirm(false);
+    void LauncherService.HideToTray().catch(console.error);
+  }, []);
+
   const quit = useCallback(() => {
     void LauncherService.QuitApp().catch(console.error);
   }, []);
@@ -316,6 +329,23 @@ function App() {
               { label: "退出", icon: <PowerIcon size={15} />, onClick: quit },
             ]}
           />
+        )}
+
+        {closeConfirm && (
+          <div className="modal-overlay">
+            <div className="modal-card" role="dialog" aria-modal="true">
+              <h3 className="modal-title">关闭窗口</h3>
+              <p className="modal-message">关闭窗口后, 不会停止平台服务. 可从托盘重新打开该窗口</p>
+              <div className="modal-actions">
+                <button className="btn btn-primary" onClick={confirmClose}>
+                  确认
+                </button>
+                <button className="btn btn-ghost" onClick={() => setCloseConfirm(false)}>
+                  取消
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
       </div>

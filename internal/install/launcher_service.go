@@ -196,6 +196,18 @@ func (s *LauncherService) OpenOpsConsole() error {
 	return fmt.Errorf("未配置打开运维管理的窗口处理函数")
 }
 
+// HideToTray 隐藏启动器窗口到系统托盘（应用与平台服务保持运行）。
+// 由前端关闭确认组件在用户点击「确认」后调用。
+//
+// 窗口操作由各入口（cmd/<binary>/main.go）通过 SetHideToTrayFn 注入。
+func (s *LauncherService) HideToTray() error {
+	if hideToTrayFn != nil {
+		hideToTrayFn()
+		return nil
+	}
+	return fmt.Errorf("未配置隐藏到托盘的窗口处理函数")
+}
+
 // UninstallSystem 启动独立卸载程序（安装目录下的 Uninstall.exe，路径来自注册表），
 // 然后退出启动器。卸载流程由同安装方式的独立卸载器（cmd/<variant>/uninstall）完成。
 func (s *LauncherService) UninstallSystem() (InstallResult, error) {

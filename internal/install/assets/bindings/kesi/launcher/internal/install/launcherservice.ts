@@ -57,6 +57,16 @@ export function GetSystemInfo(): $CancellablePromise<$models.SystemInfo> {
 }
 
 /**
+ * HideToTray 隐藏启动器窗口到系统托盘（应用与平台服务保持运行）。
+ * 由前端关闭确认组件在用户点击「确认」后调用。
+ *
+ * 窗口操作由各入口（cmd/<binary>/main.go）通过 SetHideToTrayFn 注入。
+ */
+export function HideToTray(): $CancellablePromise<void> {
+    return $Call.ByName("kesi/launcher/internal/install.LauncherService.HideToTray");
+}
+
+/**
  * InstallSystem 执行系统安装。
  * 将安装包（在线下载或内嵌）解压到指定的安装目录，然后初始化服务。
  * 

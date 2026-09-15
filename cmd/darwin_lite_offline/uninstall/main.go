@@ -1,8 +1,9 @@
 package main
 
 import (
+	"kesi/launcher/internal/appicon"
 	"kesi/launcher/internal/uninstall"
-	"kesi/launcher/internal/uninstall/windows_supervisor"
+	"kesi/launcher/internal/uninstall/darwin"
 	"log"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -18,8 +19,9 @@ func main() {
 	app := application.New(application.Options{
 		Name:        "KESI Uninstaller",
 		Description: "KESI 系统卸载程序",
+		Icon:        appicon.Icon,
 		Services: []application.Service{
-			application.NewService(uninstall.NewLauncherService(windows_supervisor.NewWindowsService())),
+			application.NewService(uninstall.NewLauncherService(darwin.NewDarwinUninstallService())),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(uninstall.Frontend),

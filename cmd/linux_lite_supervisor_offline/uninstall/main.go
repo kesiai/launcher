@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"kesi/launcher/internal/appicon"
 	"kesi/launcher/internal/uninstall"
 	uninstall_linux "kesi/launcher/internal/uninstall/linux"
 	"log"
@@ -27,8 +28,9 @@ func main() {
 	app := application.New(application.Options{
 		Name:        "KESI Uninstaller",
 		Description: "KESI 系统卸载程序",
+		Icon:        appicon.Icon,
 		Services: []application.Service{
-			application.NewService(uninstall.NewLauncherService(uninstall_linux.NewLinuxService())),
+			application.NewService(uninstall.NewLauncherService(uninstall_linux.NewLinuxUninstallService())),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(uninstall.Frontend),
