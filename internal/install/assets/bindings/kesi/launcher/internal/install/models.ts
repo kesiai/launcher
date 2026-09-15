@@ -67,6 +67,7 @@ export interface SystemInfo {
     "name": string;
     "description": string;
     "url": string;
+    "opsUrl": string;
     "version": string;
     "launcherVersion": string;
 }

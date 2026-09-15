@@ -67,6 +67,17 @@ export function InstallSystem(installPath: string): $CancellablePromise<$models.
 }
 
 /**
+ * OpenOpsConsole 打开运维管理窗口（顶层加载运维页面，应用内展示）。
+ * 启动器窗口会隐藏，通过系统菜单栏托盘可随时返回。
+ *
+ * 窗口操作由各入口（cmd/<binary>/main.go）通过 SetOpenOpsFn 注入，
+ * 因为窗口对象定义在 main 包中。
+ */
+export function OpenOpsConsole(): $CancellablePromise<void> {
+    return $Call.ByName("kesi/launcher/internal/install.LauncherService.OpenOpsConsole");
+}
+
+/**
  * QuitApp 退出启动器。
  */
 export function QuitApp(): $CancellablePromise<void> {

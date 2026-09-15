@@ -150,8 +150,9 @@ function App() {
 
     setPhase((prev) => (prev.kind === "guide" ? { ...prev, installing: true } : prev));
     try {
-      const result = await LauncherService.InstallSystem(finalPath);
-      setPhase({ kind: "done", result, title: "安装成功" });
+      await LauncherService.InstallSystem(finalPath);
+      // 安装成功后直接进入「已安装」界面（与启动时检测到已安装平台的界面一致）
+      setPhase({ kind: "installed" });
     } catch (e) {
       setPhase((prev) =>
         prev.kind === "guide"
@@ -205,6 +206,22 @@ function App() {
     void LauncherService.EnterSystem().catch(console.error);
   }, []);
 
+  // 打开运维管理：后端打开运维窗口（顶层加载运维页面，应用内展示），
+  // 启动器窗口随之隐藏，通过系统菜单栏托盘可随时返回。
+  const openOps = useCallback(() => {
+    void LauncherService.OpenOpsConsole().catch(console.error);
+  }, []);
+
+  // 服务启停：按钮文案随运行状态切换（启动服务 / 停止服务）。
+  // TODO(后端接口): 服务状态查询与启停接口就绪后，替换本地占位状态与提示逻辑 ——
+  // 引入 setServiceRunning 查询/刷新运行状态，启停成功后取反并清空 serviceHint。
+  const [serviceRunning] = useState(true);
+  const [serviceHint, setServiceHint] = useState("");
+  const toggleService = useCallback(() => {
+    // 接口未就绪前仅提示，不改变状态
+    setServiceHint("服务启停接口开发中，该按钮暂未生效");
+  }, []);
+
   const quit = useCallback(() => {
     void LauncherService.QuitApp().catch(console.error);
   }, []);
@@ -237,8 +254,11 @@ function App() {
         {phase.kind === "installed" && info && (
           <InstalledView
             info={info}
+            serviceRunning={serviceRunning}
+            serviceHint={serviceHint}
             onEnter={enterSystem}
-            onRecheck={() => void boot()}
+            onOpenOps={openOps}
+            onToggleService={toggleService}
             onUninstall={goToUninstall}
             onQuit={quit}
           />

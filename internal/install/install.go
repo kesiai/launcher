@@ -20,12 +20,18 @@ func Register(creator CreateInstallService) {
 // 服务层通过钩子回调，避免直接依赖 main 包。
 var (
 	enterSystemFn func() error
+	openOpsFn     func() error
 	uninstallFn   func() (InstallResult, error)
 )
 
 // SetEnterSystemFn 注入"进入系统"的窗口处理函数（显示系统窗口并隐藏启动器）。
 func SetEnterSystemFn(fn func() error) {
 	enterSystemFn = fn
+}
+
+// SetOpenOpsFn 注入"打开运维管理"的窗口处理函数（显示运维窗口并隐藏启动器）。
+func SetOpenOpsFn(fn func() error) {
+	openOpsFn = fn
 }
 
 // SetUninstallFn 注入卸载处理函数（启动独立卸载器并退出启动器）。

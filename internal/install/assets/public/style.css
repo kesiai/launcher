@@ -40,10 +40,9 @@
   box-sizing: border-box;
 }
 
-html,
-body,
-#root {
-  height: 100%;
+/* 默认（窗口贴合内容）不显示滚动条；内容超出屏幕时 fit-window.ts 给 <html>
+   挂 is-maximized 类，窗口最大化并恢复滚动。 */
+html.is-maximized body {
   overflow: auto;
 }
 
@@ -61,12 +60,13 @@ body {
 /* ---- 背景氛围光 ---- */
 .app {
   position: relative;
-  min-height: max(100vh, 900px);
+  /* 尺寸由内容决定，窗口随之收缩贴合（不要引入 100vh 依赖，避免与窗口 resize 振荡） */
+  width: fit-content;
+  height: fit-content;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 56px 28px 28px;
-  overflow: auto;
+  padding: 2rem;
   background:
     radial-gradient(640px 380px at 50% -10%, rgba(110, 168, 255, 0.14), transparent 65%),
     radial-gradient(520px 320px at 85% 110%, rgba(124, 92, 255, 0.1), transparent 60%),
@@ -74,14 +74,20 @@ body {
     var(--bg);
 }
 
+html.is-maximized .app {
+  width: 100%;
+  height: auto;
+  min-height: 100vh;
+}
+
 /* ---- 卡片 ---- */
 .card {
-  width: 100%;
-  max-width: 560px;
+  width: 560px;
+  max-width: 100%;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 36px 38px 30px;
+  padding: 30px 40px;
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
@@ -208,6 +214,22 @@ body {
   opacity: 0.8;
 }
 
+/* 地址条内的标签（平台访问地址 / 运维管理）与地址值 */
+.url-pill .url-label {
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.url-pill .url-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
 .message-line {
   display: flex;
   align-items: flex-start;
@@ -288,6 +310,48 @@ body {
 .btn-ghost:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* 两行按钮：第二行与第一行之间留距 */
+.actions + .actions {
+  margin-top: 12px;
+}
+
+/* 仅图标的危险按钮（卸载系统）：红色、不随行拉伸 */
+.actions .btn.btn-icon-danger {
+  flex: 0 0 auto;
+  background: transparent;
+  border-color: rgba(248, 113, 113, 0.3);
+  color: var(--error);
+}
+
+.actions .btn.btn-icon-danger:hover {
+  background: var(--error-soft);
+  border-color: rgba(248, 113, 113, 0.5);
+  color: var(--error);
+}
+
+/* 服务启停提示（接口未就绪占位） */
+.svc-hint {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--warn);
+}
+
+/* 右上角关闭按钮提示 */
+.close-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-faint);
+}
+
+.close-hint svg {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 /* ---- 加载（Splash） ---- */
@@ -475,6 +539,13 @@ body {
 .result-panel {
   text-align: center;
   padding: 10px 0 4px;
+}
+
+/* 结果面板顶行：版本号靠右上角 */
+.result-top-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
 }
 
 .result-icon {

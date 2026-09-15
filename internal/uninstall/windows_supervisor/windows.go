@@ -27,9 +27,12 @@ var _ task.Step = (*deleteRegistry)(nil)
 func NewWindowsService() uninstall.UninstallService {
 	return &windowsUninstallService{
 		steps: []task.Step{
-			&stopServiceStep{serviceName: "Kesi", retryTimes: 50, id: "stop-kesi", title: "停止 Kesi 服务"},
-			&stopServiceStep{serviceName: "kesi-supervisor", retryTimes: 300, id: "stop-kesi-supervisor", title: "停止 kesi-supervisor 服务"},
-			&stopServiceStep{serviceName: "KesiPgsql", retryTimes: 120, id: "stop-pgsql", title: "停止 KesiPgsql 服务"},
+			// 停止平台服务 = 停止 Kesi / kesi-supervisor / KesiPgsql（合并为一个步骤，各服务作为子步骤）
+			newStopServicesStep(
+				&stopServiceStep{serviceName: "Kesi", retryTimes: 50, id: "stop-kesi", title: "停止 Kesi 服务"},
+				&stopServiceStep{serviceName: "kesi-supervisor", retryTimes: 300, id: "stop-kesi-supervisor", title: "停止 kesi-supervisor 服务"},
+				&stopServiceStep{serviceName: "KesiPgsql", retryTimes: 120, id: "stop-pgsql", title: "停止 KesiPgsql 服务"},
+			),
 			&deleteFilesStep{id: "delete-files", title: "删除安装文件"},
 			&deleteRegistry{id: "delete-registry", title: "删除平台安装信息"},
 		},

@@ -15,11 +15,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/icons"
 )
 
-// 窗口引用：服务方法与托盘菜单都需要操作这两个窗口，故提升为包级变量。
+// 窗口引用：服务方法与托盘菜单都需要操作这些窗口，故提升为包级变量。
 var (
 	launcherWindow *application.WebviewWindow
 	systemWindow   *application.WebviewWindow
+	opsWindow      *application.WebviewWindow
 )
+
+// closeConfirming 关闭确认框展示中，防止重复弹窗。
+var closeConfirming bool
 
 func init() {
 	// 注册自定义事件：绑定生成器会为已注册事件生成强类型 TS 定义。
@@ -36,6 +40,7 @@ func main() {
 
 	// 注入窗口/卸载钩子：服务层（internal/install）通过钩子调用 main 包的窗口管理。
 	install.SetEnterSystemFn(EnterSystem)
+	install.SetOpenOpsFn(OpenOpsConsole)
 	install.SetUninstallFn(UninstallSystem)
 
 	app := application.New(application.Options{
@@ -52,13 +57,13 @@ func main() {
 		},
 	})
 
-	// 启动器窗口（应用自身 UI）
+	// 启动器窗口（应用自身 UI）。
+	// 初始尺寸仅占位：窗口大小由前端按内容自适应调整（internal/install/assets/src/fit-window.ts），
+	// 不设 Min 约束，避免挡住按内容收缩。
 	launcherWindow = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:     "企业级 IoT AI 综合管理平台",
-		Width:     1000,
-		Height:    680,
-		MinWidth:  860,
-		MinHeight: 600,
+		Title:  "企业级 IoT AI 综合管理平台",
+		Width:  640,
+		Height: 720,
 		Mac: application.MacWindow{
 			InvisibleTitleBarHeight: 50,
 			Backdrop:                application.MacBackdropTranslucent,
@@ -67,10 +72,27 @@ func main() {
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              "/",
 	})
-	// 关闭启动器窗口 → 隐藏到托盘（应用保持运行，不退出）
+	// 关闭启动器窗口 → 弹窗确认后隐藏到托盘（应用保持运行，不退出）。
+	// 确认（是）→ 隐藏到托盘；取消（否）→ 保持窗口打开。
 	launcherWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
-		launcherWindow.Hide()
+		if closeConfirming {
+			return
+		}
+		closeConfirming = true
+		defer func() { closeConfirming = false }()
+
+		// 原生确认框：按钮由系统按区域设置本地化显示（中文系统为「是/否」），
+		// 回调按 "Yes"/"No" 标签匹配（Wails MessageBox 约定）。
+		dlg := app.Dialog.Question().
+			SetTitle("关闭窗口").
+			SetMessage("关闭窗口后, 不会停止平台服务. 可从托盘重新打开该窗口").
+			AttachToWindow(launcherWindow)
+		dlg.AddButton("Yes").OnClick(func() {
+			launcherWindow.Hide()
+		})
+		dlg.AddButton("No")
+		dlg.Show()
 	})
 
 	// 系统窗口：以【顶层页面】直接加载系统地址，默认隐藏。
@@ -90,6 +112,25 @@ func main() {
 	systemWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
 		systemWindow.Hide()
+		launcherWindow.Show()
+		launcherWindow.Focus()
+	})
+
+	// 运维管理窗口：同样以【顶层页面】加载运维地址，默认隐藏。
+	opsWindow = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            config.OpsName,
+		Width:            1280,
+		Height:           840,
+		MinWidth:         960,
+		MinHeight:        840,
+		Hidden:           true,
+		BackgroundColour: application.NewRGB(6, 7, 15),
+		URL:              config.OpsURL,
+	})
+	// 关闭运维窗口 → 不退出应用，回到启动器
+	opsWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		e.Cancel()
+		opsWindow.Hide()
 		launcherWindow.Show()
 		launcherWindow.Focus()
 	})
@@ -156,12 +197,13 @@ func setupSystemTray(app *application.App) {
 	tray.SetMenu(menu)
 }
 
-// EnterSystem 打开系统窗口（并重新加载页面），隐藏启动器窗口。
+// EnterSystem 打开系统窗口（默认最大化，并重新加载页面），隐藏启动器窗口。
 func EnterSystem() error {
 	if systemWindow == nil {
 		return nil
 	}
 	systemWindow.Show()
+	systemWindow.Maximise()
 	systemWindow.Focus()
 	systemWindow.Reload()
 	if launcherWindow != nil {
@@ -170,7 +212,22 @@ func EnterSystem() error {
 	return nil
 }
 
-// BackToLauncher 显示启动器窗口，隐藏系统窗口。
+// OpenOpsConsole 打开运维管理窗口（默认最大化，并重新加载页面），隐藏启动器窗口。
+func OpenOpsConsole() error {
+	if opsWindow == nil {
+		return nil
+	}
+	opsWindow.Show()
+	opsWindow.Maximise()
+	opsWindow.Focus()
+	opsWindow.Reload()
+	if launcherWindow != nil {
+		launcherWindow.Hide()
+	}
+	return nil
+}
+
+// BackToLauncher 显示启动器窗口，隐藏系统/运维窗口。
 func BackToLauncher() error {
 	if launcherWindow != nil {
 		launcherWindow.Show()
@@ -178,6 +235,9 @@ func BackToLauncher() error {
 	}
 	if systemWindow != nil {
 		systemWindow.Hide()
+	}
+	if opsWindow != nil {
+		opsWindow.Hide()
 	}
 	return nil
 }

@@ -13,6 +13,13 @@ interface Props {
 export default function ResultView({ tone, title, sub, info, version, actions }: Props) {
   return (
     <div className="result-panel">
+      {/* 已安装版本号放在右上角 */}
+      {tone === "success" && version && (
+        <div className="result-top-row">
+          <span className="version-chip">v{version}</span>
+        </div>
+      )}
+
       <div className={`result-icon ${tone}`}>
         {tone === "success" ? <CheckIcon size={30} /> : <AlertIcon size={30} />}
       </div>
@@ -20,13 +27,7 @@ export default function ResultView({ tone, title, sub, info, version, actions }:
       <h2 className="result-title">{title}</h2>
       <p className="result-sub">{sub}</p>
 
-      {tone === "success" && version && (
-        <div style={{ marginBottom: 24 }}>
-          <span className="version-chip">v{version}</span>
-        </div>
-      )}
-
-      {info && (
+      {tone === "success" && info && (
         <div className="url-pill" style={{ textAlign: "left", justifyContent: "flex-start" }} title={info.url}>
           <ExternalLinkIcon size={14} />
           <span>{info.url}</span>

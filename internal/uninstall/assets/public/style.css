@@ -40,10 +40,10 @@
   box-sizing: border-box;
 }
 
-html,
-body,
-#root {
-  height: 100%;
+/* 默认（窗口贴合内容）不显示滚动条；内容超出屏幕时 fit-window.ts 给 <html>
+   挂 is-maximized 类，窗口最大化并恢复滚动。 */
+html.is-maximized body {
+  overflow: auto;
 }
 
 body {
@@ -60,21 +60,29 @@ body {
 /* ---- 背景氛围光 ---- */
 .app {
   position: relative;
-  min-height: 100vh;
+  /* 尺寸由内容决定，窗口随之收缩贴合（不要引入 100vh 依赖，避免与窗口 resize 振荡） */
+  width: fit-content;
+  height: fit-content;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 28px;
+  padding: 2rem;
   background:
     radial-gradient(640px 380px at 50% -10%, rgba(239, 68, 68, 0.1), transparent 65%),
     radial-gradient(520px 320px at 85% 110%, rgba(124, 92, 255, 0.08), transparent 60%),
     var(--bg);
 }
 
+html.is-maximized .app {
+  width: 100%;
+  height: auto;
+  min-height: 100vh;
+}
+
 /* ---- 卡片 ---- */
 .card {
-  width: 100%;
-  max-width: 460px;
+  width: 460px;
+  max-width: 100%;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);

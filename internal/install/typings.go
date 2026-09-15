@@ -25,6 +25,7 @@ type SystemInfo struct {
 	Name            string `json:"name"`
 	Description     string `json:"description"`
 	URL             string `json:"url"`
+	OpsURL          string `json:"opsUrl"`
 	Version         string `json:"version"`
 	LauncherVersion string `json:"launcherVersion"`
 }

@@ -87,6 +87,7 @@ func (s *LauncherService) GetSystemInfo() (SystemInfo, error) {
 		Name:            config.SystemName,
 		Description:     config.SystemDescription,
 		URL:             config.SystemURL,
+		OpsURL:          config.OpsURL,
 		Version:         config.SystemVersion,
 		LauncherVersion: config.LauncherVersion,
 	}, nil
@@ -181,6 +182,18 @@ func (s *LauncherService) EnterSystem() error {
 		return enterSystemFn()
 	}
 	return fmt.Errorf("未配置进入系统的窗口处理函数")
+}
+
+// OpenOpsConsole 打开运维管理窗口（顶层加载运维页面，应用内展示）。
+// 启动器窗口会隐藏，通过系统菜单栏托盘可随时返回。
+//
+// 窗口操作由各入口（cmd/<binary>/main.go）通过 SetOpenOpsFn 注入，
+// 因为窗口对象定义在 main 包中。
+func (s *LauncherService) OpenOpsConsole() error {
+	if openOpsFn != nil {
+		return openOpsFn()
+	}
+	return fmt.Errorf("未配置打开运维管理的窗口处理函数")
 }
 
 // UninstallSystem 启动独立卸载程序（安装目录下的 Uninstall.exe，路径来自注册表），

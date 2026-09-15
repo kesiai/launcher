@@ -29,10 +29,11 @@ func main() {
 		},
 	})
 
+	// 窗口大小由前端按内容自适应调整（internal/uninstall/assets/src/fit-window.ts），初始尺寸仅占位。
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "企业级 IoT AI 综合管理平台",
-		Width:            600,
-		Height:           800,
+		Width:            520,
+		Height:           720,
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              "/",
 	})
