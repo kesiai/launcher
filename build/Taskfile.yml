@@ -9,7 +9,7 @@ vars:
   FRONTEND: '{{.FRONTEND | default "install"}}'
   FRONTEND_DIR: '{{.FRONTEND_DIR | default (printf "internal/%s/assets" .FRONTEND)}}'
   GO_PACKAGE: '{{.GO_PACKAGE | default (printf "kesi/launcher/cmd/%s" .BINARY)}}'
-  OUTPUT_NAME: '{{.OUTPUT_NAME | default (.BINARY | splitList "/" | first)}}'
+#  OUTPUT_NAME: '{{.OUTPUT_NAME | default (.BINARY | splitList "/" | first)}}'
   PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "npm"}}'
   VITE_PORT: '{{.VITE_PORT | default "9245"}}'
 

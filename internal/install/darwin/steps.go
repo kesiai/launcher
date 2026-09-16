@@ -1,11 +1,10 @@
-package lite
+package darwin
 
 import (
 	"context"
 	"fmt"
 	"io"
 	"kesi/launcher/internal/install"
-	"kesi/launcher/pkg/config"
 	"kesi/launcher/pkg/task"
 	"kesi/launcher/pkg/utils"
 	"log/slog"
@@ -96,12 +95,12 @@ func (i *initServiceStep) Before(ctx context.Context) error {
 }
 
 func (i *initServiceStep) Execute(ctx context.Context, progress task.Progress) error {
-	configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
-	cred, err := InitServices(ctx, i, configs.Path, progress)
-	if err != nil {
-		return err
-	}
-	_ = cred
+	//configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
+	//cred, err := InitServices(ctx, i, configs.Path, progress)
+	//if err != nil {
+	//	return err
+	//}
+	//_ = cred
 	return nil
 }
 
@@ -190,22 +189,22 @@ func (r *registryStep) Before(ctx context.Context) error {
 }
 
 func (r *registryStep) Execute(ctx context.Context, progress task.Progress) error {
-	configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
-	registry := utils.RegistryInfo{
-		DisplayName:     config.SystemName,
-		DisplayVersion:  config.SystemVersion,
-		DisplayIcon:     filepath.Join(configs.Path, "Uninstall.exe"),
-		SystemType:      "Lite",
-		Publisher:       "KESI",
-		InstallAt:       time.Now().Format(time.DateTime),
-		UninstallString: filepath.Join(configs.Path, "Uninstall.exe"),
-	}
-
-	if err := utils.WriteRegistryInfo(registry); err != nil {
-		return err
-	}
-
-	slog.Info("写入注册表: 完成")
+	//configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
+	//registry := utils.RegistryInfo{
+	//	DisplayName:     config.SystemName,
+	//	DisplayVersion:  config.SystemVersion,
+	//	DisplayIcon:     filepath.Join(configs.Path, "Uninstall.exe"),
+	//	SystemType:      "Lite",
+	//	Publisher:       "KESI",
+	//	InstallAt:       time.Now().Format(time.DateTime),
+	//	UninstallString: filepath.Join(configs.Path, "Uninstall.exe"),
+	//}
+	//
+	//if err := utils.WriteRegistryInfo(registry); err != nil {
+	//	return err
+	//}
+	//
+	//slog.Info("写入注册表: 完成")
 
 	return nil
 }

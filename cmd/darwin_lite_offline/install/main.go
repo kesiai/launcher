@@ -1,16 +1,12 @@
 package main
 
 import (
-	"fmt"
 	"kesi/launcher/internal/appicon"
 	"kesi/launcher/internal/install"
-	"kesi/launcher/internal/install/darwin/lite"
+	"kesi/launcher/internal/install/darwin"
 	"kesi/launcher/pkg/config"
-	"kesi/launcher/pkg/utils"
 	"log"
-	"os/exec"
 	"runtime"
-	"syscall"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -41,7 +37,7 @@ func main() {
 		Description: "KESI 系统启动器：检查系统安装状态，直达系统页面或引导安装",
 		Icon:        appicon.Icon,
 		Services: []application.Service{
-			application.NewService(install.NewLauncherService(lite.NewDarwinLiteOfflineService())),
+			application.NewService(install.NewLauncherService(darwin.NewDarwinLiteOfflineService())),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(install.Frontend),
@@ -220,27 +216,5 @@ func ReloadSystem() error {
 // UninstallSystem 启动独立卸载程序（安装目录下的 Uninstall.exe，路径来自注册表），
 // 然后退出启动器。卸载流程由同安装方式的独立卸载器（cmd/<variant>/uninstall）完成。
 func UninstallSystem() (install.InstallResult, error) {
-	registry, err := utils.ReadRegistryInfo()
-	if err != nil {
-		return install.InstallResult{}, fmt.Errorf("读取平台安装信息失败, %+v", err)
-	} else if registry == nil {
-		return install.InstallResult{Success: true, Message: "系统未安装，无需卸载"}, nil
-	}
-
-	uninstallExe := registry.UninstallString
-	cmd := exec.Command(uninstallExe)
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		HideWindow:    false,
-		CreationFlags: 0x08000000, // CREATE_NO_WINDOW
-	}
-	if err := cmd.Start(); err != nil {
-		return install.InstallResult{}, fmt.Errorf("启动卸载程序失败, %+v", err)
-	}
-
-	// 卸载器接管后续流程，启动器退出。
-	application.Get().Quit()
-	return install.InstallResult{
-		Success: true,
-		Message: "已启动卸载程序，启动器即将退出",
-	}, nil
+	return install.InstallResult{}, nil
 }

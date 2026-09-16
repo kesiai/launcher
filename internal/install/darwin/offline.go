@@ -1,4 +1,4 @@
-package lite
+package darwin
 
 import (
 	"context"
@@ -7,8 +7,6 @@ import (
 	"kesi/launcher/internal/install/common"
 	"kesi/launcher/pkg/config"
 	"kesi/launcher/pkg/task"
-	"kesi/launcher/pkg/utils"
-	"time"
 )
 
 //go:embed Package.zip
@@ -55,20 +53,22 @@ func (s *darwinOfflineInstallService) GetSystemInfo() (install.SystemInfo, error
 }
 
 func (s *darwinOfflineInstallService) CheckInstallation(ctx context.Context) (install.InstallationStatus, error) {
-	registry, err := utils.ReadRegistryInfo()
-	if err != nil {
-		return install.InstallationStatus{}, err
-	} else if registry == nil {
-		return install.InstallationStatus{}, nil
-	}
+	//registry, err := utils.ReadRegistryInfo()
+	//if err != nil {
+	//	return install.InstallationStatus{}, err
+	//} else if registry == nil {
+	//	return install.InstallationStatus{}, nil
+	//}
+	//
+	//return install.InstallationStatus{
+	//	Installed:   true,
+	//	Version:     registry.DisplayVersion,
+	//	InstalledAt: registry.InstallAt,
+	//	CheckedAt:   time.Now().Format(time.DateTime),
+	//	Message:     "",
+	//}, nil
 
-	return install.InstallationStatus{
-		Installed:   true,
-		Version:     registry.DisplayVersion,
-		InstalledAt: registry.InstallAt,
-		CheckedAt:   time.Now().Format(time.DateTime),
-		Message:     "",
-	}, nil
+	return install.InstallationStatus{}, nil
 }
 
 func (s *darwinOfflineInstallService) GetSteps(_ context.Context) []install.InstallStep {

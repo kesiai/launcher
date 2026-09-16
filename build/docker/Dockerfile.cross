@@ -14,7 +14,7 @@ LABEL io.wails.zig.version="${ZIG_VERSION}"
 
 # Debian (trixie) 基础镜像：使用 apt 安装依赖（gcompat 为 Alpine 专用，Debian 原生 glibc 无需）
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl xz-utils nodejs npm \
+    && apt-get install -y --no-install-recommends curl xz-utils nodejs npm llvm \
     && rm -rf /var/lib/apt/lists/*
 
 RUN curl -L "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" \
@@ -155,6 +155,18 @@ set -e
 
 OS=${1:-darwin}
 ARCH=${2:-arm64}
+BINARY=${3}
+OUTPUT=${4}
+
+if [ -z "$BINARY" ]; then
+    echo "No BINARY Provide"
+    exit 0
+fi
+
+if [ -z "$OUTPUT" ]; then
+    echo "No OUTPUT Provide"
+    exit 0
+fi
 
 case "${OS}-${ARCH}" in
     darwin-arm64|darwin-aarch64) export CC=zcc-darwin-arm64; export GOARCH=arm64; export GOOS=darwin ;;
@@ -167,7 +179,8 @@ case "${OS}-${ARCH}" in
 esac
 
 export CGO_ENABLED=1
-export CGO_CFLAGS="-w"
+# export CGO_CFLAGS="-w"
+export CGO_CFLAGS="-O2 -g"
 
 # Build frontend if exists and not already built (host may have built it)
 if [ -d "frontend" ] && [ -f "frontend/package.json" ] && [ ! -d "frontend/dist" ]; then
@@ -179,16 +192,32 @@ APP=${APP_NAME:-$(basename $(pwd))}
 mkdir -p bin
 
 EXT=""
-LDFLAGS="-s -w"
+LDFLAGS="-w"
 if [ "$GOOS" = "windows" ]; then
     EXT=".exe"
     LDFLAGS="-s -w -H windowsgui"
 fi
 
-go build -ldflags="$LDFLAGS" -o bin/${APP}-${GOOS}-${GOARCH}${EXT} .
+echo "GOOS=$GOOS"
+echo "GOARCH=$GOARCH"
+echo "CGO_ENABLED=$CGO_ENABLED"
+echo "CC=$CC"
+echo "========== GO ENV =========="
+go env
+echo "========== GO ENV =========="
+
+echo "go build -ldflags=\"$LDFLAGS\" -o bin/${OUTPUT} /app/cmd/$BINARY"
+
+go build -ldflags="$LDFLAGS" -o bin/${OUTPUT} /app/cmd/$BINARY
+
 echo "Built: bin/${APP}-${GOOS}-${GOARCH}${EXT}"
 SCRIPT
+
 RUN chmod +x /usr/local/bin/build.sh
+
+RUN sed -i 's/\r$//' /usr/local/bin/zcc-darwin-arm64
+RUN sed -i 's/\r$//' /usr/local/bin/zcc-darwin-amd64
+RUN sed -i 's/\r$//' /usr/local/bin/build.sh
 
 WORKDIR /app
 ENTRYPOINT ["/usr/local/bin/build.sh"]

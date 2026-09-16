@@ -25,7 +25,7 @@ vars:
   GO_PACKAGE: 'kesi/launcher/cmd/{{.BINARY}}'
   # Output executable name: variant 名（BINARY 去掉 /install 或 /uninstall 段），
   # e.g. windows_lite_online/install → windows_lite_online。
-  OUTPUT_NAME: '{{.BINARY | splitList "/" | first}}'
+#  OUTPUT_NAME: '{{.BINARY | splitList "/" | first}}'
   # Vite dev port: install → 9245, uninstall → 9246 (matches vite.config.ts).
   VITE_PORT: '{{if eq .FRONTEND "uninstall"}}9246{{else}}9245{{end}}'
 

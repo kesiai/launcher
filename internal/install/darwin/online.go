@@ -1,4 +1,4 @@
-package lite
+package darwin
 
 import (
 	"context"
@@ -6,8 +6,6 @@ import (
 	"kesi/launcher/internal/install/common"
 	"kesi/launcher/pkg/config"
 	"kesi/launcher/pkg/task"
-	"kesi/launcher/pkg/utils"
-	"time"
 )
 
 var _ install.InstallService = (*darwinOnlineInstallService)(nil)
@@ -43,21 +41,15 @@ func (s *darwinOnlineInstallService) GetSystemInfo() (install.SystemInfo, error)
 	}, nil
 }
 
-func (s *darwinOnlineInstallService) CheckInstallation(ctx context.Context) (install.InstallationStatus, error) {
-	registry, err := utils.ReadRegistryInfo()
-	if err != nil {
-		return install.InstallationStatus{}, err
-	} else if registry == nil {
-		return install.InstallationStatus{}, nil
+func (s *darwinOnlineInstallService) GetConfig() install.InstallConfig {
+	return install.InstallConfig{
+		DefaultInstallPath:       "/Applications/Kesi",
+		DisableSelectInstallPath: false,
 	}
+}
 
-	return install.InstallationStatus{
-		Installed:   true,
-		Version:     registry.DisplayVersion,
-		InstalledAt: registry.InstallAt,
-		CheckedAt:   time.Now().Format(time.DateTime),
-		Message:     "",
-	}, nil
+func (s *darwinOnlineInstallService) CheckInstallation(ctx context.Context) (install.InstallationStatus, error) {
+	return install.InstallationStatus{}, nil
 }
 
 func (s *darwinOnlineInstallService) GetSteps(_ context.Context) []install.InstallStep {

@@ -6,7 +6,7 @@
         <key>CFBundleName</key>
             <string>KESI Launcher</string>
         <key>CFBundleExecutable</key>
-            <string>launcher</string>
+            <string>kesi_darwin_binary</string>
         <key>CFBundleIdentifier</key>
             <string>com.kesi.launcher</string>
         <key>CFBundleVersion</key>
