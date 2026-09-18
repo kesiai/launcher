@@ -178,17 +178,24 @@ tasks:
       # - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true{{if eq .OBFUSCATED "true"}} -obfuscated{{end}} -ts -i -d {{.FRONTEND_DIR}}/bindings ./cmd/{{.BINARY}}
 
   generate:icons:
-    summary: Generates Windows `.ico` and Mac `.icns` from an image; on macOS, `-iconcomposerinput appicon.icon -macassetdir darwin` also produces `Assets.car` from a `.icon` file (skipped on other platforms).
+    summary: Generates Windows `.ico` (rounded source) and Mac `.icns` (full-bleed source)
     run: once
     dir: build
     sources:
       - "appicon.png"
-      - "appicon.icon"
+      - "appicon-macos.png"
     generates:
       - "darwin/icons.icns"
       - "windows/icon.ico"
     cmds:
-      - wails3 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico -iconcomposerinput appicon.icon -macassetdir darwin
+      # Windows 图标：圆角透明源可接受
+      - wails3 generate icons -input appicon.png -windowsfilename windows/icon.ico -macfilename .skip-mac.icns && rm -f .skip-mac.icns
+      # macOS 图标：必须用全出血源 appicon-macos.png（macOS 自行做圆角遮罩，
+      # 带透明圆角的源图会显示成缩小的贴片）。多出的输出重定向到临时文件删除。
+      # 注意：不要加 -iconcomposerinput/-macassetdir —— 生成器会自动发现
+      # build/appicon.icon 并产出 Assets.car（wails 默认模板图标，已删除），
+      # 它在 macOS 13+ 会覆盖 icons.icns 导致 .app 显示错误图标。
+      - wails3 generate icons -input appicon-macos.png -macfilename darwin/icons.icns -windowsfilename .skip-win.ico && rm -f .skip-win.ico
 
   dev:frontend:
     summary: Runs the selected frontend in development mode (vite dev server)

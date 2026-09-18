@@ -152,19 +152,21 @@ tasks:
   create:app:bundle:
     summary: Creates an `.app` bundle
     cmds:
-      - mkdir -p "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Contents/MacOS"
-      - mkdir -p "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Contents/Resources"
-      - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Contents/Resources"
-      - |
-        if [ -f build/darwin/Assets.car ]; then
-          cp build/darwin/Assets.car "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Contents/Resources"
-        fi
-      - cp -R Assets/darwin-{{.GOARCH}}/* "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Contents/MacOS"
-      - chmod -R 755 "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Contents/MacOS"
-      - cp "{{.BIN_DIR}}/{{.OUTPUT_NAME}}" "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Contents/MacOS/kesi_darwin_binary"
-      - cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Contents"
+      # 全量重建：.app 是纯产物目录，mkdir -p 不清旧文件 —— 曾拷入的 Assets.car
+      # （wails 默认图标资产）残留时，macOS 13+ 优先用它覆盖 icons.icns，
+      # .app 显示成 wails 默认图标。绝不把 Assets.car 拷进来（见 generate:icons 注释）。
+      - rm -rf "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+      - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
+      - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
+      - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
+      - cp -R Assets/darwin-{{.GOARCH}}/* "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
+      - cp "{{.BIN_DIR}}/{{.OUTPUT_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS/kesi_darwin_binary"
+      - cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents"
+      - chmod -R 755 "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
       - task: '{{if eq OS "darwin"}}codesign:adhoc{{else}}codesign:skip{{end}}'
+      - cd "{{.BIN_DIR}}" && tar czvf "{{.APP_NAME}}.app.tar.gz" "{{.APP_NAME}}.app"
     vars:
+      APP_NAME: "kesi_{{.GOARCH}}"
       OUTPUT_NAME: '{{.OUTPUT_NAME}}'
       GOARCH: '{{.GOARCH}}'
 

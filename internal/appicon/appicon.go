@@ -9,3 +9,11 @@ import _ "embed"
 //
 //go:embed appicon.png
 var Icon []byte
+
+// TemplateIcon 菜单栏模板图标 PNG 字节（黑色图形 + 透明底，alpha 即图形形状）。
+// macOS 托盘以 SetTemplateIcon 使用：模板模式只用 alpha 通道渲染、随菜单栏
+// 深浅色自动反色 —— 传入彩色 appicon.png 会整个变成深色色块。
+// 由 build/appicon.png 按亮度提取生成（黑色 RGB、alpha=亮度线性映射后裁剪外接框）。
+//
+//go:embed appicon_template.png
+var TemplateIcon []byte

@@ -29,6 +29,8 @@ func NewDarwinPortableService() install.InstallService {
 }
 
 type darwinPortableService struct {
+	// serviceControl 提供服务启停能力（install.ServiceController）
+	serviceControl
 	steps []task.Step
 }
 
@@ -67,7 +69,9 @@ func (s *darwinPortableService) CheckInstallation(ctx context.Context) (install.
 		installedAt = fi.ModTime().Format(time.RFC3339)
 	}
 
-	EnsureServicesRunning()
+	// 注意：这里【不要】拉起服务（EnsureServicesRunning 只在应用启动时由
+	// main.go 调用）。前端"停止服务"后会调 CheckInstallation 刷新运行状态，
+	// 若此处自动拉起，服务会被立即复活、停止操作形同虚设。
 
 	return install.InstallationStatus{
 		Installed:   true,

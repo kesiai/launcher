@@ -32,6 +32,8 @@ func NewWindowsLiteOnlineService() install.InstallService {
 }
 
 type windowsOnlineInstallService struct {
+	// serviceControl 提供服务启停能力（install.ServiceController）
+	serviceControl
 	steps []task.Step
 }
 

@@ -61,3 +61,14 @@ type InstallService interface {
 	// CreateExecutor 创建安装执行器
 	CreateExecutor(ctx context.Context, configs InstallConfigs) *task.Executor
 }
+
+// ServiceController 可选实现：安装后的系统服务运行状态查询与启停控制。
+// 未实现该接口的平台，LauncherService 的启停接口返回"暂不支持"。
+type ServiceController interface {
+	// ServicesRunning 所有平台服务都在运行才返回 true。
+	ServicesRunning(ctx context.Context) (bool, error)
+	// StartServices 按平台规定的顺序启动服务，已在运行的服务跳过。
+	StartServices(ctx context.Context) error
+	// StopServices 按启动的相反顺序停止服务，已停止的服务跳过。
+	StopServices(ctx context.Context) error
+}

@@ -12,13 +12,13 @@ const (
 	// SystemURL 系统页面地址（平台访问地址）。
 	// 已安装时，启动器会在独立窗口（顶层加载）进入该地址；
 	// 安装完成后点击"进入平台"同样在应用内打开。
-	SystemURL = "http://localhost:3030"
+	SystemURL = "http://127.0.0.1:3030"
 
 	// OpsName 运维管理名称（展示与运维窗口标题）。
 	OpsName = "运维管理"
 
 	// OpsURL 运维管理地址（已安装时在启动器内独立窗口打开）。
-	OpsURL = "http://localhost:13030"
+	OpsURL = "http://127.0.0.1:13030"
 
 	// SystemVersion 系统当前版本（安装成功后写入本地状态）
 	SystemVersion = "1.0.0"

@@ -18,6 +18,8 @@ type InstallationStatus struct {
 	InstalledAt string `json:"installedAt,omitempty"`
 	CheckedAt   string `json:"checkedAt"`
 	Message     string `json:"message"`
+	// Running 所有平台服务都在运行为 true；平台不支持服务控制时为 false。
+	Running bool `json:"running"`
 }
 
 // SystemInfo 系统信息（用于启动器/安装页展示）。

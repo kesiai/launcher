@@ -16,7 +16,7 @@ export interface InstallConfig {
     "disableSelectInstallPath": boolean;
 
     /**
-     * 禁止卸载（便携包没有卸载器）
+     * 禁止卸载（便携包没有卸载器，前端隐藏卸载入口）
      */
     "disableUninstall": boolean;
 }
@@ -63,6 +63,11 @@ export interface InstallationStatus {
     "installedAt"?: string;
     "checkedAt": string;
     "message": string;
+
+    /**
+     * Running 所有平台服务都在运行为 true；平台不支持服务控制时为 false。
+     */
+    "running": boolean;
 }
 
 /**

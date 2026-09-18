@@ -9,6 +9,8 @@ import {
   type SystemInfo,
 } from "../bindings/kesi/launcher/internal/install";
 import { PowerIcon, RefreshIcon, RocketIcon, ExternalLinkIcon } from "./icons";
+import { MonitorIcon, MoonIcon, SunIcon } from "./icons";
+import { getThemeMode, setThemeMode, type ThemeMode } from "./theme";
 import InstalledView from "./views/InstalledView";
 import InstallGuideView from "./views/InstallGuideView";
 import UninstallGuideView from "./views/UninstallGuideView";
@@ -49,8 +51,22 @@ function App() {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [installPath, setInstallPath] = useState<string>("C:\\kesi");
+
+  // 主题：亮色 / 暗色 / 跟随系统（默认跟随系统），选择持久化到 localStorage，
+  // 由 src/theme.ts 应用到 <html data-theme>；"跟随系统"下系统切换时即时生效。
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(() => getThemeMode());
+  const changeTheme = useCallback((mode: ThemeMode) => {
+    setThemeMode(mode);
+    setThemeModeState(mode);
+  }, []);
   // 安装配置：默认安装路径 + 是否允许手动选择安装路径（由后端 GetConfig 下发）。
   const [installConfig, setInstallConfig] = useState<InstallConfig | null>(null);
+
+  // 服务运行状态与启停（已安装界面）：running 来自 CheckInstallation（所有服务
+  // 都在运行才为 true）；busy 在启停操作期间禁用按钮（停止可能耗时数分钟）。
+  const [serviceRunning, setServiceRunning] = useState(false);
+  const [serviceBusy, setServiceBusy] = useState(false);
+  const [serviceHint, setServiceHint] = useState("");
 
   // 启动检查：安装状态 + 系统信息 + 安装步骤 + 安装配置。
   const boot = useCallback(async () => {
@@ -69,6 +85,7 @@ function App() {
       }
       setInstallConfig(config);
       if (status.installed) {
+        setServiceRunning(status.running);
         setPhase({ kind: "installed" });
       } else {
         setPhase({
@@ -151,7 +168,15 @@ function App() {
     setPhase((prev) => (prev.kind === "guide" ? { ...prev, installing: true } : prev));
     try {
       await LauncherService.InstallSystem(finalPath);
-      // 安装成功后直接进入「已安装」界面（与启动时检测到已安装平台的界面一致）
+      // 安装成功后直接进入「已安装」界面（与启动时检测到已安装平台的界面一致）。
+      // 安装器刚拉起全部服务，刷新运行状态让按钮文案与真实状态一致。
+      try {
+        const status = await LauncherService.CheckInstallation();
+        setServiceRunning(status.running);
+      } catch (refreshErr) {
+        console.error("刷新服务运行状态失败:", refreshErr);
+        setServiceRunning(true);
+      }
       setPhase({ kind: "installed" });
     } catch (e) {
       setPhase((prev) =>
@@ -213,14 +238,35 @@ function App() {
   }, []);
 
   // 服务启停：按钮文案随运行状态切换（启动服务 / 停止服务）。
-  // TODO(后端接口): 服务状态查询与启停接口就绪后，替换本地占位状态与提示逻辑 ——
-  // 引入 setServiceRunning 查询/刷新运行状态，启停成功后取反并清空 serviceHint。
-  const [serviceRunning] = useState(true);
-  const [serviceHint, setServiceHint] = useState("");
-  const toggleService = useCallback(() => {
-    // 接口未就绪前仅提示，不改变状态
-    setServiceHint("服务启停接口开发中，该按钮暂未生效");
+  // 启停由后端按平台顺序执行（lite_supervisor 启动 kesi-supervisor → KesiPgsql
+  // → Kesi，停止反序），已运行/已停止的服务自动跳过；停止可能耗时数分钟，
+  // busy 期间禁用按钮防止重复触发。
+  const refreshServiceState = useCallback(async () => {
+    const status = await LauncherService.CheckInstallation();
+    setServiceRunning(status.running);
   }, []);
+
+  const toggleService = useCallback(async () => {
+    if (serviceBusy) return;
+    const stopping = serviceRunning;
+    setServiceBusy(true);
+    setServiceHint(stopping ? "正在停止服务，可能需要数分钟…" : "正在启动服务，请稍候…");
+    try {
+      if (stopping) {
+        await LauncherService.StopServices();
+      } else {
+        await LauncherService.StartServices();
+      }
+      await refreshServiceState();
+      setServiceHint(stopping ? "服务已停止" : "服务已启动");
+    } catch (e) {
+      setServiceHint(`操作失败: ${errMsg(e)}`);
+      // 失败时也刷新一次，按钮文案以真实运行状态为准
+      void refreshServiceState().catch(console.error);
+    } finally {
+      setServiceBusy(false);
+    }
+  }, [serviceBusy, serviceRunning, refreshServiceState]);
 
   // 关闭确认：点击原生关闭按钮时（Go 侧已 Cancel 并发事件），弹出 web 确认组件。
   const [closeConfirm, setCloseConfirm] = useState(false);
@@ -250,6 +296,35 @@ function App() {
             <div className="brand-name">KESI Launcher</div>
             <div className="brand-sub">系统启动器</div>
           </div>
+          <div className="theme-switch" role="group" aria-label="界面主题">
+            <button
+              type="button"
+              title="跟随系统"
+              aria-label="主题：跟随系统"
+              className={themeMode === "system" ? "active" : ""}
+              onClick={() => changeTheme("system")}
+            >
+              <MonitorIcon size={14} />
+            </button>
+            <button
+              type="button"
+              title="亮色主题"
+              aria-label="主题：亮色"
+              className={themeMode === "light" ? "active" : ""}
+              onClick={() => changeTheme("light")}
+            >
+              <SunIcon size={14} />
+            </button>
+            <button
+              type="button"
+              title="暗色主题"
+              aria-label="主题：暗色"
+              className={themeMode === "dark" ? "active" : ""}
+              onClick={() => changeTheme("dark")}
+            >
+              <MoonIcon size={14} />
+            </button>
+          </div>
         </div>
 
         {phase.kind === "loading" && (
@@ -268,13 +343,14 @@ function App() {
           <InstalledView
             info={info}
             serviceRunning={serviceRunning}
+            serviceBusy={serviceBusy}
             serviceHint={serviceHint}
             disableUninstall={installConfig?.disableUninstall ?? false}
             onEnter={enterSystem}
             onOpenOps={openOps}
             onToggleService={toggleService}
             onUninstall={goToUninstall}
-            onQuit={quit}
+            onHideToTray={() => setCloseConfirm(true)}
           />
         )}
 
@@ -335,8 +411,8 @@ function App() {
         {closeConfirm && (
           <div className="modal-overlay">
             <div className="modal-card" role="dialog" aria-modal="true">
-              <h3 className="modal-title">关闭窗口</h3>
-              <p className="modal-message">关闭窗口后, 不会停止平台服务. 可从托盘重新打开该窗口</p>
+              <h3 className="modal-title">隐藏到托盘</h3>
+              <p className="modal-message">退出后将最小化到系统托盘, 不会停止平台服务</p>
               <div className="modal-actions">
                 <button className="btn btn-primary" onClick={confirmClose}>
                   确认

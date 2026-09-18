@@ -134,7 +134,7 @@ func setupSystemTray(app *application.App) {
 	// 托盘图标统一使用应用图标（build/appicon.png，内嵌于 internal/appicon）
 	if runtime.GOOS == "darwin" {
 		// macOS 菜单栏使用模板图标（自动适配深浅色）
-		tray.SetTemplateIcon(appicon.Icon)
+		tray.SetTemplateIcon(appicon.TemplateIcon)
 	} else {
 		tray.SetIcon(appicon.Icon)
 	}

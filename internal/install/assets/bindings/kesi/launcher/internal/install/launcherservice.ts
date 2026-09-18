@@ -59,7 +59,7 @@ export function GetSystemInfo(): $CancellablePromise<$models.SystemInfo> {
 /**
  * HideToTray 隐藏启动器窗口到系统托盘（应用与平台服务保持运行）。
  * 由前端关闭确认组件在用户点击「确认」后调用。
- *
+ * 
  * 窗口操作由各入口（cmd/<binary>/main.go）通过 SetHideToTrayFn 注入。
  */
 export function HideToTray(): $CancellablePromise<void> {
@@ -79,7 +79,7 @@ export function InstallSystem(installPath: string): $CancellablePromise<$models.
 /**
  * OpenOpsConsole 打开运维管理窗口（顶层加载运维页面，应用内展示）。
  * 启动器窗口会隐藏，通过系统菜单栏托盘可随时返回。
- *
+ * 
  * 窗口操作由各入口（cmd/<binary>/main.go）通过 SetOpenOpsFn 注入，
  * 因为窗口对象定义在 main 包中。
  */
@@ -92,6 +92,24 @@ export function OpenOpsConsole(): $CancellablePromise<void> {
  */
 export function QuitApp(): $CancellablePromise<void> {
     return $Call.ByName("kesi/launcher/internal/install.LauncherService.QuitApp");
+}
+
+/**
+ * StartServices 启动平台服务。
+ * 平台按自身规定的顺序启动（如 lite_supervisor：kesi-supervisor → KesiPgsql → Kesi），
+ * 已在运行的服务跳过。
+ */
+export function StartServices(): $CancellablePromise<void> {
+    return $Call.ByName("kesi/launcher/internal/install.LauncherService.StartServices");
+}
+
+/**
+ * StopServices 停止平台服务。
+ * 按启动的相反顺序停止（如 lite_supervisor：Kesi → KesiPgsql → kesi-supervisor），
+ * 已停止的服务跳过。停止可能耗时数分钟，前端应在操作期间禁用按钮。
+ */
+export function StopServices(): $CancellablePromise<void> {
+    return $Call.ByName("kesi/launcher/internal/install.LauncherService.StopServices");
 }
 
 /**

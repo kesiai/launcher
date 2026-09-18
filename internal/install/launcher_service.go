@@ -6,6 +6,7 @@ import (
 	"kesi/launcher/pkg/config"
 	"kesi/launcher/pkg/task"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -19,6 +20,10 @@ import (
 type LauncherService struct {
 	svc   InstallService
 	steps []InstallStepStatus
+
+	// serviceMu 互斥服务启停操作：停止可能耗时数分钟，
+	// 同一时刻只允许一个启动/停止在执行，并发调用直接返回忙。
+	serviceMu sync.Mutex
 }
 
 func NewLauncherService(svc InstallService) *LauncherService {
@@ -77,6 +82,19 @@ func (s *LauncherService) CheckInstallation() (InstallationStatus, error) {
 		status.Message = "检测到系统已安装，正在进入系统…"
 	} else {
 		status.Message = "检测到系统尚未安装，请根据引导完成安装。"
+	}
+
+	// 已安装且平台支持服务控制时，填充服务运行状态（所有服务都在运行才为 true）。
+	// 查询失败仅记录警告，不影响安装状态判定（前端依赖它决定进入哪个视图）。
+	if state.Installed {
+		if controller, ok := s.svc.(ServiceController); ok {
+			running, err := controller.ServicesRunning(context.Background())
+			if err != nil {
+				slog.Warn(fmt.Sprintf("安装平台: 查询服务运行状态失败, %+v", err))
+			} else {
+				status.Running = running
+			}
+		}
 	}
 	return status, nil
 }
@@ -170,6 +188,44 @@ func (s *LauncherService) InstallSystem(installPath string) (InstallResult, erro
 		Version: config.SystemVersion,
 		Message: fmt.Sprintf("系统已安装到 %s\n凭证已保存到: %s\\credentials.txt\n卸载程序: %s\\uninstall.exe", installPath, installPath, installPath),
 	}, nil
+}
+
+// serviceController 返回平台的服务控制器；平台未实现时返回 nil。
+func (s *LauncherService) serviceController() ServiceController {
+	if controller, ok := s.svc.(ServiceController); ok {
+		return controller
+	}
+	return nil
+}
+
+// StartServices 启动平台服务。
+// 平台按自身规定的顺序启动（如 lite_supervisor：kesi-supervisor → KesiPgsql → Kesi），
+// 已在运行的服务跳过。
+func (s *LauncherService) StartServices() error {
+	controller := s.serviceController()
+	if controller == nil {
+		return fmt.Errorf("当前平台暂不支持服务启停")
+	}
+	if !s.serviceMu.TryLock() {
+		return fmt.Errorf("服务启停操作正在进行中，请稍后再试")
+	}
+	defer s.serviceMu.Unlock()
+	return controller.StartServices(context.Background())
+}
+
+// StopServices 停止平台服务。
+// 按启动的相反顺序停止（如 lite_supervisor：Kesi → KesiPgsql → kesi-supervisor），
+// 已停止的服务跳过。停止可能耗时数分钟，前端应在操作期间禁用按钮。
+func (s *LauncherService) StopServices() error {
+	controller := s.serviceController()
+	if controller == nil {
+		return fmt.Errorf("当前平台暂不支持服务启停")
+	}
+	if !s.serviceMu.TryLock() {
+		return fmt.Errorf("服务启停操作正在进行中，请稍后再试")
+	}
+	defer s.serviceMu.Unlock()
+	return controller.StopServices(context.Background())
 }
 
 // EnterSystem 打开系统窗口（顶层加载系统页面，应用内展示，不跳出浏览器）。

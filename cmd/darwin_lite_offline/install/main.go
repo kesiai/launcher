@@ -46,7 +46,18 @@ func main() {
 			Handler: application.AssetFileServerFS(install.Frontend),
 		},
 		Mac: application.MacOptions{
-			ApplicationShouldTerminateAfterLastWindowClosed: true,
+			// 托盘常驻应用：最后一个窗口关闭时【不要】退出应用。
+			// 启动器进程同时负责后台拉起 supervisor / operation 服务，
+			// 若在这里退出（macOS 默认行为之外的显式开启），任何绕过关闭
+			// 拦截钩子的关闭路径都会连带杀掉平台服务。退出统一走托盘菜单。
+			ApplicationShouldTerminateAfterLastWindowClosed: false,
+		},
+		// 真正退出（托盘"退出"/Cmd+Q）时停止平台服务；隐藏到托盘不触发
+		// （OnShutdown 在 wails 生命周期中最先且阻塞执行，覆盖所有退出路径）。
+		OnShutdown: func() {
+			if err := darwin.StopPlatformServices(darwin.AppRoot()); err != nil {
+				log.Printf("退出时停止平台服务: %v", err)
+			}
 		},
 	})
 
@@ -58,6 +69,8 @@ func main() {
 		Width:  640,
 		Height: 720,
 		Mac: application.MacWindow{
+			// 不可见标题栏（拖拽区）高度：前端 style.css 的 html.platform-mac
+			// 顶部让位与此值对应，改动需两处同步
 			InvisibleTitleBarHeight: 50,
 			Backdrop:                application.MacBackdropTranslucent,
 			TitleBar:                application.MacTitleBarHiddenInset,
@@ -67,7 +80,7 @@ func main() {
 	})
 	// 关闭启动器窗口 → 前端弹出 web 确认组件（"launcher:close-confirm" 事件）：
 	// 确认 → LauncherService.HideToTray() 隐藏到托盘；取消 → 保持窗口打开。
-	launcherWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+	registerCloseInterceptor(launcherWindow, func(e *application.WindowEvent) {
 		e.Cancel()
 		application.Get().Event.Emit("launcher:close-confirm")
 	})
@@ -86,7 +99,7 @@ func main() {
 		URL:              config.SystemURL,
 	})
 	// 关闭系统窗口 → 不退出应用，回到启动器
-	systemWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+	registerCloseInterceptor(systemWindow, func(e *application.WindowEvent) {
 		e.Cancel()
 		systemWindow.Hide()
 		launcherWindow.Show()
@@ -105,7 +118,7 @@ func main() {
 		URL:              config.OpsURL,
 	})
 	// 关闭运维窗口 → 不退出应用，回到启动器
-	opsWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+	registerCloseInterceptor(opsWindow, func(e *application.WindowEvent) {
 		e.Cancel()
 		opsWindow.Hide()
 		launcherWindow.Show()
@@ -124,6 +137,18 @@ func main() {
 	}
 }
 
+// registerCloseInterceptor 同时在通用事件 Common.WindowClosing 与 macOS 原生事件
+// Mac.WindowShouldClose 上挂关闭拦截钩子。
+//
+// 双保险：通用事件由 wails 内部的"平台事件 → 通用事件"映射（监听器）转发而来，
+// 若该映射链路失效，只挂通用事件的钩子不会触发，窗口会走默认关闭流程被销毁
+// （销毁后无法再打开）。原生钩子不依赖这条映射；两条链路先触发的一方取消事件
+// 后另一方不会再派发，因此 handler 每次关闭尝试只会执行一次。
+func registerCloseInterceptor(w *application.WebviewWindow, handler func(e *application.WindowEvent)) {
+	w.RegisterHook(events.Common.WindowClosing, handler)
+	w.RegisterHook(events.Mac.WindowShouldClose, handler)
+}
+
 // setupSystemTray 注册菜单栏（状态栏）托盘图标。
 // 系统页面是全屏窗口（无地址栏、无顶栏），"打开窗口 / 刷新系统 / 退出" 都在托盘菜单里；
 // 点击托盘图标同样打开启动器窗口。
@@ -132,8 +157,9 @@ func setupSystemTray(app *application.App) {
 	tray.SetTooltip("KESI Launcher")
 	// 托盘图标统一使用应用图标（build/appicon.png，内嵌于 internal/appicon）
 	if runtime.GOOS == "darwin" {
-		// macOS 菜单栏使用模板图标（自动适配深浅色）
-		tray.SetTemplateIcon(appicon.Icon)
+		// macOS 菜单栏使用模板图标（黑色图形+透明底，自动适配菜单栏深浅色）。
+		// 不能传彩色 appicon.Icon：模板模式只用 alpha 通道，会渲染成整块深色。
+		tray.SetTemplateIcon(appicon.TemplateIcon)
 	} else {
 		tray.SetIcon(appicon.Icon)
 	}

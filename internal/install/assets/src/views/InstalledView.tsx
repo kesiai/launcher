@@ -12,8 +12,10 @@ import {
 
 interface Props {
   info: SystemInfo;
-  // 服务运行状态与启停提示（启停接口就绪前由 App.tsx 本地占位）
+  // 服务运行状态与启停提示（启停由后端按平台顺序执行）
   serviceRunning: boolean;
+  // 启停操作进行中（停止可能耗时数分钟），期间禁用按钮防止重复触发
+  serviceBusy: boolean;
   serviceHint: string;
   // 便携包（如 darwin .app）没有卸载器，隐藏卸载入口
   disableUninstall: boolean;
@@ -21,19 +23,22 @@ interface Props {
   onOpenOps: () => void;
   onToggleService: () => void;
   onUninstall: () => void;
-  onQuit: () => void;
+  // "退出"按钮与窗口关闭行为一致：弹出确认组件，确认后隐藏到托盘
+  // （平台服务保持运行），真正退出走托盘菜单
+  onHideToTray: () => void;
 }
 
 export default function InstalledView({
   info,
   serviceRunning,
+  serviceBusy,
   serviceHint,
   disableUninstall,
   onEnter,
   onOpenOps,
   onToggleService,
   onUninstall,
-  onQuit,
+  onHideToTray,
 }: Props) {
   return (
     <>
@@ -75,11 +80,11 @@ export default function InstalledView({
       </div>
 
       <div className="actions">
-        <button className="btn btn-ghost" onClick={onToggleService}>
+        <button className="btn btn-ghost" onClick={onToggleService} disabled={serviceBusy}>
           {serviceRunning ? <StopIcon size={15} /> : <PlayIcon size={15} />}
-          {serviceRunning ? "停止服务" : "启动服务"}
+          {serviceBusy ? "处理中…" : serviceRunning ? "停止服务" : "启动服务"}
         </button>
-        <button className="btn btn-ghost" onClick={onQuit}>
+        <button className="btn btn-ghost" onClick={onHideToTray}>
           <PowerIcon size={15} />
           退出
         </button>

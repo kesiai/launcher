@@ -22,8 +22,9 @@ import (
 //     redis/mqtt/influx/promtail/loki/kesi。（平台数据库已换 SQLite
 //     内嵌，不再有 postgres 进程。）
 //
-// 全程以登录用户运行，无需提权；GUI 父进程退出不会级联终止子进程，
-// 与界面文案"关闭窗口不会停止平台服务"一致。
+// 全程以登录用户运行，无需提权；隐藏到托盘/关闭窗口不会终止子进程，
+// 与界面文案"不会停止平台服务"一致；应用【真正退出】时由 StopPlatformServices
+// 主动停止（main 的 OnShutdown）。
 //
 // 本包不带 //go:build darwin（Windows 宿主机也会编译本包做交叉检查），
 // 因此只通过 exec.Command 调用 pgrep 等外部命令，不使用平台专属 syscall。
@@ -89,6 +90,96 @@ func StartPlatformServices(root string) error {
 	return nil
 }
 
+// StopPlatformServices 按启动的逆序停止平台服务：先 operation，再 supervisor
+// （supervisord 收到 SIGTERM 退出时会一并停掉其托管的 redis/mqtt/influx 等子进程）。
+// 幂等：未初始化或进程不在则直接跳过；另一启动器实例在运行时服务归属它，
+// 跳过并视为成功。某个服务停止失败时记录并继续停后续服务，最终返回首个错误
+// （尽力而为：退出路径下能停多少停多少）。供应用【真正退出】（main 的
+// OnShutdown）与前端"停止服务"（serviceControl）调用；隐藏到托盘不会走到这里。
+func StopPlatformServices(root string) error {
+	if !Initialized(root) {
+		return nil
+	}
+
+	// 另一实例仍在运行时服务归属它，不能停（对称于 EnsureServicesRunning 的单实例守卫）
+	if anotherLauncherRunning() {
+		logRuntime(root, "检测到另一个启动器实例仍在运行，跳过停止平台服务")
+		return nil
+	}
+
+	var firstErr error
+	for _, d := range []struct{ name, pattern string }{
+		{"operation", operationPattern(root)},
+		{"supervisord", supervisorPattern(root)},
+	} {
+		if err := stopDaemon(root, d.name, d.pattern); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+// 停止节奏：SIGTERM 优雅停止最多等 20s，超时 SIGKILL 强制结束再等 5s。
+const (
+	stopTermTimeout  = 20 * time.Second
+	stopKillTimeout  = 5 * time.Second
+	stopPollInterval = 500 * time.Millisecond
+)
+
+// stopDaemon 停止匹配 pattern 的守护进程（幂等，不在则跳过）：
+// 先 SIGTERM 并轮询等待退出，超时后 SIGKILL 强制结束。
+// 以轮询结果为准判断成败（pkill 退出码不可靠：1 = 无匹配，进程刚好自退也会报）。
+// 强制结束后仍未退出时返回错误。
+func stopDaemon(root, name, pattern string) error {
+	if !processRunning(pattern) {
+		logRuntime(root, "%s 未在运行，跳过停止", name)
+		return nil
+	}
+
+	logRuntime(root, "停止 %s (SIGTERM)", name)
+	if err := killProcessPattern(pattern, "TERM"); err != nil {
+		logRuntime(root, "结束 (SIGTERM) %s 失败, %+v", name, err)
+	}
+	if waitProcessExit(pattern, stopTermTimeout) {
+		logRuntime(root, "%s 已停止", name)
+		return nil
+	}
+
+	logRuntime(root, "%s 等待 %s 未退出，强制结束 (SIGKILL)", name, stopTermTimeout)
+	if err := killProcessPattern(pattern, "KILL"); err != nil {
+		logRuntime(root, "强制结束 (SIGKILL) %s 失败, %+v", name, err)
+	}
+	if waitProcessExit(pattern, stopKillTimeout) {
+		logRuntime(root, "%s 已强制停止", name)
+		return nil
+	}
+
+	logRuntime(root, "%s 强制结束后仍未退出，放弃等待", name)
+	return fmt.Errorf("停止 %s 失败：强制结束后仍未退出", name)
+}
+
+// killProcessPattern 用 pkill -f -<signal> 向匹配（ERE）的进程发信号。
+func killProcessPattern(pattern, signalName string) error {
+	cmd := exec.Command("pkill", "-"+signalName, "-f", pattern)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%s %s -> %s: %w", cmd.Path, strings.Join(cmd.Args, " "), string(output), err)
+	}
+	return nil
+}
+
+// waitProcessExit 轮询等待匹配进程全部退出；超时仍存在返回 false。
+func waitProcessExit(pattern string, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if !processRunning(pattern) {
+			return true
+		}
+		time.Sleep(stopPollInterval)
+	}
+	return !processRunning(pattern)
+}
+
 // ---------------------------------------------------------------------------
 // 初始化互斥
 // ---------------------------------------------------------------------------
@@ -137,6 +228,18 @@ func waitForCredentials(root string, timeout time.Duration) error {
 // 服务拉起
 // ---------------------------------------------------------------------------
 
+// supervisorPattern supervisor 的进程匹配模式（pgrep/pkill -f，ERE）：
+// 锚定本包的 conf 路径 —— 同一 .app 只匹配一份，
+// 不同位置的另一份 .app 互不干扰（各自管理自己的服务）。
+func supervisorPattern(root string) string {
+	return "supervisord.*" + regexp.QuoteMeta(filepath.Join(root, "lib", "supervisor", "supervisor.conf"))
+}
+
+// operationPattern operation 的进程匹配模式（锚定 exe 路径 + 运行环境参数）。
+func operationPattern(root string) string {
+	return regexp.QuoteMeta(filepath.Join(root, "lib", "operation", "operation")) + ".*-runEnv.*supervisor"
+}
+
 // startSupervisor 拉起 supervisord（若未运行）。
 // -n 不可省：默认 double-fork 会让父进程秒退，-n 保持前台常驻。
 func startSupervisor(root string) error {
@@ -147,10 +250,7 @@ func startSupervisor(root string) error {
 		return err
 	}
 
-	// 检测模式锚定本包的 conf 路径：同一 .app 只起一份，
-	// 不同位置的另一份 .app 互不干扰（各自管理自己的服务）。
-	pattern := "supervisord.*" + regexp.QuoteMeta(confPath)
-	if processRunning(pattern) {
+	if processRunning(supervisorPattern(root)) {
 		logRuntime(root, "supervisor 已在运行，跳过拉起")
 		return nil
 	}
@@ -170,8 +270,7 @@ func startOperation(root string) error {
 		return err
 	}
 
-	pattern := regexp.QuoteMeta(exe) + ".*-runEnv.*supervisor"
-	if processRunning(pattern) {
+	if processRunning(operationPattern(root)) {
 		logRuntime(root, "operation 已在运行，跳过拉起")
 		return nil
 	}
