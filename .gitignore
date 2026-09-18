@@ -18,4 +18,4 @@ Package.zip
 # Embedded uninstaller (built by `task embed:uninstaller` before the installer)
 # Windows: Uninstall.exe ; Linux arm64: Uninstall (no extension, into internal/install/linux/arm64)
 Uninstall.exe
-internal/install/linux/arm64/Uninstall
+Uninstall
