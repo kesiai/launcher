@@ -3,7 +3,6 @@ package darwin
 import (
 	"context"
 	"fmt"
-	"io"
 	"kesi/launcher/internal/install"
 	"kesi/launcher/pkg/task"
 	"kesi/launcher/pkg/utils"
@@ -13,12 +12,44 @@ import (
 	"time"
 )
 
-type envCheckStep struct {
+// 便携模式的安装引导步骤（安装目标固定为应用根目录，无路径选择）：
+//
+//	env-check      运行环境检查（端口占用）
+//	init-service   系统初始化：替换配置占位符、初始化 InfluxDB、
+//	               落盘凭证 credentials.txt（"已初始化"的判定依据）
+//	start-service  启动 supervisor 与 operation（与启动器后台启动共用逻辑）
+
+var _ task.Step = (*envCheckStep)(nil)
+var _ task.Step = (*initServiceStep)(nil)
+var _ task.Step = (*startServiceStep)(nil)
+
+// portableSteps 返回便携模式的安装步骤列表。
+func portableSteps() []task.Step {
+	return []task.Step{
+		&envCheckStep{},
+		&initServiceStep{},
+		&startServiceStep{},
+	}
 }
+
+// installRoot 从执行器上下文取安装根目录（便携模式下即应用根目录）。
+func installRoot(ctx context.Context) string {
+	configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
+	return configs.Path
+}
+
+// ---------------------------------------------------------------------------
+// 环境检查
+// ---------------------------------------------------------------------------
+
+// envCheckStep 运行环境检查：平台依赖的端口是否被占用。
+// 便携模式不做安装目录检查 —— 载荷已在 .app 内，目录必然非空。
+type envCheckStep struct{}
 
 func (e *envCheckStep) Name() string {
 	return "env-check"
 }
+
 func (e *envCheckStep) Title() string {
 	return "运行环境检查"
 }
@@ -32,24 +63,9 @@ func (e *envCheckStep) Before(ctx context.Context) error {
 }
 
 func (e *envCheckStep) Execute(ctx context.Context, progress task.Progress) error {
-	configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
-	if _, err := os.Stat(configs.Path); err == nil {
-		entries, err := os.ReadDir(configs.Path)
-		if err != nil {
-			return fmt.Errorf("检查安装目录失败, %+v", err)
-		} else if len(entries) > 0 {
-			return fmt.Errorf("安装目录不是空目录, 无法安装")
-		}
-	} else if os.IsNotExist(err) {
-		if err := os.MkdirAll(configs.Path, 0755); err != nil {
-			return fmt.Errorf("安装目录不存在, 创建目录失败, %+v", err)
-		}
-	}
-
-	progress.OnProgress(ctx, e, "端口检测", 0.2)
-
-	// 端口检查: 3030, 13030, 5432, 6379, 1883, 9224, 8086
-	ports := []uint16{3030, 13030, 5432, 6379, 1883, 9224, 8086}
+	// 端口检查: 3030, 13030, 6379, 1883, 9224, 8086
+	// （平台数据库已换 SQLite 内嵌，无 5432）
+	ports := []uint16{3030, 13030, 6379, 1883, 9224, 8086}
 	portPercent := 0.8 / float64(len(ports))
 	for i, port := range ports {
 		if v, err := utils.CheckIfPortUsed("tcp", port); err != nil {
@@ -63,7 +79,6 @@ func (e *envCheckStep) Execute(ctx context.Context, progress task.Progress) erro
 	}
 
 	progress.OnProgress(ctx, e, "端口检测", 1)
-
 	return nil
 }
 
@@ -72,11 +87,19 @@ func (e *envCheckStep) After(ctx context.Context) error {
 }
 
 func (e *envCheckStep) Finally(ctx context.Context, success bool) {
-
 }
 
-type initServiceStep struct {
-}
+// ---------------------------------------------------------------------------
+// 系统初始化
+// ---------------------------------------------------------------------------
+
+// initServiceStep 系统初始化：规范化载荷、替换配置占位符、初始化
+// InfluxDB、落盘凭证（详见 init_services.go 的 InitServices）。
+//
+// credentials.txt 在流程最后才写入，是"已初始化"的判定依据
+// （run_services.go 的 Initialized），因此本步骤失败时不会留下
+// "看起来已初始化"的半成品状态。
+type initServiceStep struct{}
 
 func (i *initServiceStep) Name() string {
 	return "init-service"
@@ -95,13 +118,37 @@ func (i *initServiceStep) Before(ctx context.Context) error {
 }
 
 func (i *initServiceStep) Execute(ctx context.Context, progress task.Progress) error {
-	//configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
-	//cred, err := InitServices(ctx, i, configs.Path, progress)
-	//if err != nil {
-	//	return err
-	//}
-	//_ = cred
-	return nil
+	root := installRoot(ctx)
+
+	progress.OnProgress(ctx, i, "检查初始化状态", 0.05)
+	if Initialized(root) {
+		slog.Info("初始化服务: 检测到凭证已存在，跳过初始化")
+		progress.OnProgress(ctx, i, "已初始化，跳过", 1)
+		return nil
+	}
+
+	// 多实例互斥：初始化会生成随机凭证并写进配置与数据库，
+	// 并发执行会导致密码错乱。锁被另一存活实例持有时等它完成。
+	lockPath := filepath.Join(root, initLockFile)
+	lock, err := acquireInitLock(lockPath)
+	if err != nil {
+		if waitErr := waitForCredentials(root, 120*time.Second); waitErr != nil {
+			return fmt.Errorf("%v, %w", err, waitErr)
+		}
+		progress.OnProgress(ctx, i, "另一实例已完成初始化", 1)
+		return nil
+	}
+	defer os.Remove(lockPath)
+	_, _ = fmt.Fprintf(lock, "%d\n", os.Getpid())
+	_ = lock.Close()
+
+	// 双重检查：等锁期间另一实例可能已完成初始化
+	if Initialized(root) {
+		progress.OnProgress(ctx, i, "已初始化，跳过", 1)
+		return nil
+	}
+
+	return InitServices(ctx, i, root, progress)
 }
 
 func (i *initServiceStep) After(ctx context.Context) error {
@@ -109,110 +156,49 @@ func (i *initServiceStep) After(ctx context.Context) error {
 }
 
 func (i *initServiceStep) Finally(ctx context.Context, success bool) {
-
+	// 失败无需清理：占位符替换幂等（已替换的不再匹配）、临时 influxd 由
+	// InitServices 自行关停；凭证未写入即视为未初始化，下次可安全重试。
 }
 
-// releaseUninstallerStep 释放内嵌的卸载程序到安装目录。
-// 卸载器在打包阶段先编译（task embed:uninstaller），放置到本包的 Uninstall.exe，
-// 由安装器 //go:embed 内嵌；安装时释放为 <安装目录>/Uninstall.exe，
-// 注册表的 UninstallString 即指向该文件。
-type releaseUninstallerStep struct{}
+// ---------------------------------------------------------------------------
+// 启动服务
+// ---------------------------------------------------------------------------
 
-func (r *releaseUninstallerStep) Name() string {
-	return "release-uninstaller"
+// startServiceStep 启动 supervisor 与 operation（幂等），安装完成后
+// 平台立即可用；后续启动由启动器后台入口（EnsureServicesRunning）拉起。
+type startServiceStep struct{}
+
+func (s *startServiceStep) Name() string {
+	return "start-service"
 }
 
-func (r *releaseUninstallerStep) Title() string {
-	return "安装卸载程序"
+func (s *startServiceStep) Title() string {
+	return "启动平台服务"
 }
 
-func (r *releaseUninstallerStep) Prepare(ctx context.Context) (bool, error) {
+func (s *startServiceStep) Prepare(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-func (r *releaseUninstallerStep) Before(ctx context.Context) error {
+func (s *startServiceStep) Before(ctx context.Context) error {
 	return nil
 }
 
-func (r *releaseUninstallerStep) Execute(ctx context.Context, progress task.Progress) error {
-	configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
+func (s *startServiceStep) Execute(ctx context.Context, progress task.Progress) error {
+	root := installRoot(ctx)
 
-	src, err := Uninstall.Open("Uninstall.exe")
-	if err != nil {
-		return fmt.Errorf("读取内嵌卸载程序失败, %+v", err)
-	}
-	defer src.Close()
-
-	target, err := os.OpenFile(filepath.Join(configs.Path, "Uninstall.exe"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0755)
-	if err != nil {
-		return fmt.Errorf("释放卸载程序失败, %+v", err)
-	}
-	defer target.Close()
-
-	if _, err := io.Copy(target, src); err != nil {
-		return fmt.Errorf("释放卸载程序失败, %+v", err)
+	progress.OnProgress(ctx, s, "启动 supervisor 与 operation", 0.5)
+	if err := StartPlatformServices(root); err != nil {
+		return err
 	}
 
-	slog.Info("释放卸载程序: 完成")
-	progress.OnProgress(ctx, r, "", 1)
+	progress.OnProgress(ctx, s, "", 1)
 	return nil
 }
 
-func (r *releaseUninstallerStep) After(ctx context.Context) error {
+func (s *startServiceStep) After(ctx context.Context) error {
 	return nil
 }
 
-func (r *releaseUninstallerStep) Finally(ctx context.Context, success bool) {
-	if !success {
-		configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
-		_ = os.Remove(filepath.Join(configs.Path, "Uninstall.exe"))
-	}
-}
-
-// 写入注册表
-type registryStep struct{}
-
-func (r *registryStep) Name() string {
-	return "registry"
-}
-
-func (r *registryStep) Title() string {
-	return "注册平台信息"
-}
-
-func (r *registryStep) Prepare(ctx context.Context) (bool, error) {
-	return true, nil
-}
-
-func (r *registryStep) Before(ctx context.Context) error {
-	return nil
-}
-
-func (r *registryStep) Execute(ctx context.Context, progress task.Progress) error {
-	//configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
-	//registry := utils.RegistryInfo{
-	//	DisplayName:     config.SystemName,
-	//	DisplayVersion:  config.SystemVersion,
-	//	DisplayIcon:     filepath.Join(configs.Path, "Uninstall.exe"),
-	//	SystemType:      "Lite",
-	//	Publisher:       "KESI",
-	//	InstallAt:       time.Now().Format(time.DateTime),
-	//	UninstallString: filepath.Join(configs.Path, "Uninstall.exe"),
-	//}
-	//
-	//if err := utils.WriteRegistryInfo(registry); err != nil {
-	//	return err
-	//}
-	//
-	//slog.Info("写入注册表: 完成")
-
-	return nil
-}
-
-func (r *registryStep) After(ctx context.Context) error {
-	return nil
-}
-
-func (r *registryStep) Finally(ctx context.Context, success bool) {
-
+func (s *startServiceStep) Finally(ctx context.Context, success bool) {
 }

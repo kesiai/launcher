@@ -269,6 +269,7 @@ function App() {
             info={info}
             serviceRunning={serviceRunning}
             serviceHint={serviceHint}
+            disableUninstall={installConfig?.disableUninstall ?? false}
             onEnter={enterSystem}
             onOpenOps={openOps}
             onToggleService={toggleService}

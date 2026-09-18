@@ -12,6 +12,10 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
+// 便携 .app 模式：.app 包即安装产物（载荷 lib/、data/ 随包分发在
+// Contents/MacOS 下），没有安装过程 —— 启动器打开即进入"已安装"界面，
+// supervisor / operation 两个服务在后台自动拉起（无需提权）。
+
 // 窗口引用：服务方法与托盘菜单都需要操作这些窗口，故提升为包级变量。
 var (
 	launcherWindow *application.WebviewWindow
@@ -26,18 +30,17 @@ func init() {
 }
 
 func main() {
-	// 注入窗口/卸载钩子：服务层（internal/install）通过钩子调用 main 包的窗口管理。
+	// 注入窗口钩子：服务层（internal/install）通过钩子调用 main 包的窗口管理。
 	install.SetEnterSystemFn(EnterSystem)
 	install.SetOpenOpsFn(OpenOpsConsole)
 	install.SetHideToTrayFn(func() { launcherWindow.Hide() })
-	install.SetUninstallFn(UninstallSystem)
 
 	app := application.New(application.Options{
 		Name:        "KESI Launcher",
 		Description: "KESI 系统启动器：检查系统安装状态，直达系统页面或引导安装",
 		Icon:        appicon.Icon,
 		Services: []application.Service{
-			application.NewService(install.NewLauncherService(darwin.NewDarwinLiteOfflineService())),
+			application.NewService(install.NewLauncherService(darwin.NewDarwinPortableService())),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(install.Frontend),
@@ -110,11 +113,13 @@ func main() {
 	})
 
 	setupSystemTray(app)
+
+	// 便携模式核心：已初始化（credentials.txt 在）→ 后台自动拉起
+	// supervisor / operation；未初始化 → 等待用户在安装引导界面触发初始化
+	// （初始化的最后一步同样会拉起服务）。窗口立即显示，不等服务就绪。
+	go darwin.EnsureServicesRunning()
+
 	if err := app.Run(); err != nil {
-		log.Fatal(err)
-	}
-	// 安装成功后, 进入系统
-	if err := EnterSystem(); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -211,10 +216,4 @@ func ReloadSystem() error {
 	}
 	systemWindow.Reload()
 	return nil
-}
-
-// UninstallSystem 启动独立卸载程序（安装目录下的 Uninstall.exe，路径来自注册表），
-// 然后退出启动器。卸载流程由同安装方式的独立卸载器（cmd/<variant>/uninstall）完成。
-func UninstallSystem() (install.InstallResult, error) {
-	return install.InstallResult{}, nil
 }

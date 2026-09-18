@@ -15,6 +15,8 @@ interface Props {
   // 服务运行状态与启停提示（启停接口就绪前由 App.tsx 本地占位）
   serviceRunning: boolean;
   serviceHint: string;
+  // 便携包（如 darwin .app）没有卸载器，隐藏卸载入口
+  disableUninstall: boolean;
   onEnter: () => void;
   onOpenOps: () => void;
   onToggleService: () => void;
@@ -26,6 +28,7 @@ export default function InstalledView({
   info,
   serviceRunning,
   serviceHint,
+  disableUninstall,
   onEnter,
   onOpenOps,
   onToggleService,
@@ -80,14 +83,16 @@ export default function InstalledView({
           <PowerIcon size={15} />
           退出
         </button>
-        <button
-          className="btn btn-icon-danger"
-          title="卸载系统"
-          aria-label="卸载系统"
-          onClick={onUninstall}
-        >
-          <TrashIcon size={16} />
-        </button>
+        {!disableUninstall && (
+          <button
+            className="btn btn-icon-danger"
+            title="卸载系统"
+            aria-label="卸载系统"
+            onClick={onUninstall}
+          >
+            <TrashIcon size={16} />
+          </button>
+        )}
       </div>
 
       {serviceHint && <p className="svc-hint">{serviceHint}</p>}

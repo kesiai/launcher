@@ -14,6 +14,11 @@ export interface InstallConfig {
      * 禁止选择安装路径
      */
     "disableSelectInstallPath": boolean;
+
+    /**
+     * 禁止卸载（便携包没有卸载器）
+     */
+    "disableUninstall": boolean;
 }
 
 /**

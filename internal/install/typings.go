@@ -36,6 +36,8 @@ type InstallConfig struct {
 	DefaultInstallPath string `json:"defaultInstallPath"`
 	// 禁止选择安装路径
 	DisableSelectInstallPath bool `json:"disableSelectInstallPath"`
+	// 禁止卸载（便携包没有卸载器，前端隐藏卸载入口）
+	DisableUninstall bool `json:"disableUninstall"`
 }
 
 // InstallStep 安装步骤状态。

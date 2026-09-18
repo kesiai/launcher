@@ -13,7 +13,6 @@ vars:
   FRONTEND: '{{.FRONTEND | default "install"}}'
   FRONTEND_DIR: '{{.FRONTEND_DIR | default (printf "internal/%s/assets" .FRONTEND)}}'
   GO_PACKAGE: '{{.GO_PACKAGE | default (printf "kesi/launcher/cmd/%s" .BINARY)}}'
-  OUTPUT_NAME: 'kesi_darwin_binary'
 
 tasks:
   build:
@@ -87,51 +86,17 @@ tasks:
           Docker image '{{.CROSS_IMAGE}}' not found.
           Build it first: wails3 task setup:docker
     cmds:
-      - cmd: docker run --rm -v "{{.ROOT_DIR}}:/app" {{.DOCKER_MOUNTS}} {{if .EXTRA_TAGS}}-e EXTRA_TAGS="{{.EXTRA_TAGS}}"{{end}} {{if eq .OBFUSCATED "true"}}-e OBFUSCATED=true{{end}} {{if .GARBLE_ARGS}}-e GARBLE_ARGS="{{.GARBLE_ARGS}}"{{end}} {{.CROSS_IMAGE}} darwin {{.GOARCH}} {{.BINARY}}/uninstall kesi_darwin_{{.GOARCH}}_binary_uninstall
-      - cmd: cp bin/kesi_darwin_{{.GOARCH}}_binary_uninstall internal/install/darwin/Uninstall
+      # 便携模式没有卸载器（.app 拖入废纸篓即卸载），只编译启动器本体
       - cmd: docker run --rm -v "{{.ROOT_DIR}}:/app" {{.DOCKER_MOUNTS}} {{if .EXTRA_TAGS}}-e EXTRA_TAGS="{{.EXTRA_TAGS}}"{{end}} {{if eq .OBFUSCATED "true"}}-e OBFUSCATED=true{{end}} {{if .GARBLE_ARGS}}-e GARBLE_ARGS="{{.GARBLE_ARGS}}"{{end}} {{.CROSS_IMAGE}} darwin {{.GOARCH}} {{.BINARY}}/install kesi_darwin_{{.GOARCH}}_binary_install
       - cmd: docker run --rm -v "{{.ROOT_DIR}}:/app" alpine chown -R $(id -u):$(id -g) /app/bin
     vars:
-      GOARCH: '{{.ARCH}}'
+      GOARCH: '{{.GOARCH}}'
       DEFAULT_OUTPUT: '{{.BIN_DIR}}/{{.OUTPUT_NAME}}'
       OUTPUT: '{{ .OUTPUT | default .DEFAULT_OUTPUT }}'
       # Generate Docker volume mounts: Go module cache + go.mod replace directives
       # Uses wails3 tool docker-mounts for cross-platform compatibility (Windows/Linux/macOS)
       DOCKER_MOUNTS:
         sh: 'wails3 tool docker-mounts'
-
-  build:universal:
-    summary: Builds darwin universal binary (arm64 + amd64)
-    deps:
-      - task: build
-        vars:
-          ARCH: amd64
-          OUTPUT: "{{.BIN_DIR}}/{{.OUTPUT_NAME}}-amd64"
-          BINARY: '{{.BINARY}}'
-          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
-          OUTPUT_NAME: '{{.OUTPUT_NAME}}'
-      - task: build
-        vars:
-          ARCH: arm64
-          OUTPUT: "{{.BIN_DIR}}/{{.OUTPUT_NAME}}-arm64"
-          BINARY: '{{.BINARY}}'
-          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
-          OUTPUT_NAME: '{{.OUTPUT_NAME}}'
-    cmds:
-      - task: '{{if eq OS "darwin"}}build:universal:lipo:native{{else}}build:universal:lipo:go{{end}}'
-
-  build:universal:lipo:native:
-    summary: Creates universal binary using native lipo (macOS)
-    internal: true
-    cmds:
-      - lipo -create -output "{{.BIN_DIR}}/{{.OUTPUT_NAME}}" "{{.BIN_DIR}}/{{.OUTPUT_NAME}}-amd64" "{{.BIN_DIR}}/{{.OUTPUT_NAME}}-arm64"
-      - rm "{{.BIN_DIR}}/{{.OUTPUT_NAME}}-amd64" "{{.BIN_DIR}}/{{.OUTPUT_NAME}}-arm64"
-
-  build:universal:lipo:go:
-    summary: Creates universal binary using wails3 tool lipo (Linux/Windows)
-    internal: true
-    cmds:
-      - wails3 tool lipo -output "{{.BIN_DIR}}/kesi_darwin_binary" -input "bin/kesi_darwin_amd64_binary_install" -input "bin/kesi_darwin_arm64_binary_install"
 
   package:
     summary: Packages the application into a `.app` bundle
@@ -141,29 +106,27 @@ tasks:
           BINARY: '{{.BINARY}}'
           FRONTEND_DIR: '{{.FRONTEND_DIR}}'
           OUTPUT_NAME: '{{.OUTPUT_NAME}}'
+          GOARCH: '{{.GOARCH}}'
     cmds:
       - task: create:app:bundle
-
-  package:universal:
-    summary: Packages darwin universal binary (arm64 + amd64)
-    deps:
-      - task: build:universal
-    cmds:
-      - task: create:app:bundle
+        vars:
+          BINARY: '{{.BINARY}}'
+          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
+          OUTPUT_NAME: '{{.OUTPUT_NAME}}_install'
+          GOARCH: '{{.GOARCH}}'
 
   package:dmg:
     summary: Packages the application into a styled `.dmg`
     deps:
       - task: package
+        vars:
+          OUTPUT_NAME: 'kesi_darwin_{{.GOARCH}}_binary'
+          GOARCH: '{{.GOARCH}}'
     cmds:
       - task: create:dmg
-
-  package:dmg:universal:
-    summary: Packages the application into a styled `.dmg`
-    deps:
-      - task: package:universal
-    cmds:
-      - task: create:dmg
+        vars:
+          OUTPUT_NAME: 'kesi_darwin_{{.GOARCH}}_binary'
+          GOARCH: '{{.GOARCH}}'
 
   create:dmg:
     summary: Creates a configurable `.dmg` from the `.app` bundle
@@ -178,14 +141,13 @@ tasks:
         --window-height "{{.DMG_WINDOW_HEIGHT}}"
         {{if .DMG_FILES}}--files "{{.DMG_FILES}}"{{end}}
     vars:
-      OUTPUT_NAME: '{{.OUTPUT_NAME | default "kesi_darwin_binary"}}'
+      OUTPUT_NAME: '{{.OUTPUT_NAME}}'
       DMG_BACKGROUND: '{{.DMG_BACKGROUND | default "build/darwin/dmg-background.png"}}'
       DMG_VOLUME_ICON: '{{.DMG_VOLUME_ICON | default "build/darwin/icons.icns"}}'
       DMG_FILE_ICON: '{{.DMG_FILE_ICON | default "build/darwin/dmg-file-icon.icns"}}'
       DMG_WINDOW_WIDTH: '{{.DMG_WINDOW_WIDTH | default "540"}}'
       DMG_WINDOW_HEIGHT: '{{.DMG_WINDOW_HEIGHT | default "380"}}'
       DMG_FILES: '{{.DMG_FILES | default ""}}'
-
 
   create:app:bundle:
     summary: Creates an `.app` bundle
@@ -197,9 +159,14 @@ tasks:
         if [ -f build/darwin/Assets.car ]; then
           cp build/darwin/Assets.car "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Contents/Resources"
         fi
-      - cp "{{.BIN_DIR}}/{{.OUTPUT_NAME}}" "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Contents/MacOS"
+      - cp -R Assets/darwin-{{.GOARCH}}/* "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Contents/MacOS"
+      - chmod -R 755 "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Contents/MacOS"
+      - cp "{{.BIN_DIR}}/{{.OUTPUT_NAME}}" "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Contents/MacOS/kesi_darwin_binary"
       - cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.OUTPUT_NAME}}.app/Contents"
-#      - task: '{{if eq OS "darwin"}}codesign:adhoc{{else}}codesign:skip{{end}}'
+      - task: '{{if eq OS "darwin"}}codesign:adhoc{{else}}codesign:skip{{end}}'
+    vars:
+      OUTPUT_NAME: '{{.OUTPUT_NAME}}'
+      GOARCH: '{{.GOARCH}}'
 
   codesign:adhoc:
     summary: Ad-hoc signs the app bundle (macOS only)

@@ -15,10 +15,11 @@ type InstallationState struct {
 	InstallPath string `json:"installPath,omitempty"`
 }
 
-// stateFilePath 返回安装状态文件的路径。
-// 默认放在用户主目录 ~/.kesi-launcher/state.json 下；
-// 可通过环境变量 LAUNCHER_STATE_FILE 覆盖（便于测试）。
-func stateFilePath() string {
+// StateFilePath 返回安装状态文件的路径。
+//
+// 优先级：环境变量 LAUNCHER_STATE_FILE（便于测试）> 平台默认路径。
+// darwin 便携模式不使用状态文件（CheckInstallation 恒返回已安装）。
+func StateFilePath() string {
 	if p := os.Getenv("LAUNCHER_STATE_FILE"); p != "" {
 		return p
 	}
@@ -29,11 +30,11 @@ func stateFilePath() string {
 	return filepath.Join(home, ".kesi-launcher", "state.json")
 }
 
-// loadInstallationState 读取本地安装状态；文件不存在时视为未安装。
+// LoadInstallationState 读取本地安装状态；文件不存在时视为未安装。
 // 如果状态文件记录了安装路径，还会验证该路径是否存在。
-func loadInstallationState() (InstallationState, error) {
+func LoadInstallationState() (InstallationState, error) {
 	var state InstallationState
-	data, err := os.ReadFile(stateFilePath())
+	data, err := os.ReadFile(StateFilePath())
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return InstallationState{}, nil
@@ -55,9 +56,12 @@ func loadInstallationState() (InstallationState, error) {
 	return state, nil
 }
 
-// saveInstallationState 把安装状态写入本地文件。
-func saveInstallationState(state InstallationState) error {
-	path := stateFilePath()
+// SaveInstallationState 把安装状态写入本地文件。
+//
+// 目录 0755 / 文件 0644：状态文件在 darwin 上是 world-readable 的 —— 未提权的
+// 启动器（普通用户）必须能读到它，而写入只由提权后的安装器完成。
+func SaveInstallationState(state InstallationState) error {
+	path := StateFilePath()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -68,9 +72,9 @@ func saveInstallationState(state InstallationState) error {
 	return os.WriteFile(path, data, 0o644)
 }
 
-// resetInstallationState 清除本地安装状态（用于测试/演示时"卸载"）。
-func resetInstallationState() error {
-	path := stateFilePath()
+// ResetInstallationState 清除本地安装状态（用于测试/演示时"卸载"）。
+func ResetInstallationState() error {
+	path := StateFilePath()
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
