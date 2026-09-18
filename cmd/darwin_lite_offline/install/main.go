@@ -36,8 +36,8 @@ func main() {
 	install.SetHideToTrayFn(func() { launcherWindow.Hide() })
 
 	app := application.New(application.Options{
-		Name:        "KESI Launcher",
-		Description: "KESI 系统启动器：检查系统安装状态，直达系统页面或引导安装",
+		Name:        "KESI",
+		Description: "企业级 IoT AI 综合管理平台",
 		Icon:        appicon.Icon,
 		Services: []application.Service{
 			application.NewService(install.NewLauncherService(darwin.NewDarwinPortableService())),
@@ -195,6 +195,7 @@ func EnterSystem() error {
 	if systemWindow == nil {
 		return nil
 	}
+	systemWindow.SetURL(config.SystemURL)
 	systemWindow.Show()
 	systemWindow.Maximise()
 	systemWindow.Focus()
@@ -210,6 +211,7 @@ func OpenOpsConsole() error {
 	if opsWindow == nil {
 		return nil
 	}
+	opsWindow.SetURL(config.OpsURL)
 	opsWindow.Show()
 	opsWindow.Maximise()
 	opsWindow.Focus()

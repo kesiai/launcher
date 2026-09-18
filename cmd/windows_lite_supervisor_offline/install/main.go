@@ -39,8 +39,8 @@ func main() {
 	install.SetUninstallFn(UninstallSystem)
 
 	app := application.New(application.Options{
-		Name:        "KESI Launcher",
-		Description: "KESI 系统启动器：检查系统安装状态，直达系统页面或引导安装",
+		Name:        "KESI",
+		Description: "企业级 IoT AI 综合管理平台",
 		Icon:        appicon.Icon,
 		Services: []application.Service{
 			application.NewService(install.NewLauncherService(lite_supervisor.NewWindowsLiteOfflineService())),

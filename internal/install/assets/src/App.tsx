@@ -293,8 +293,8 @@ function App() {
             <RocketIcon size={24} />
           </span>
           <div>
-            <div className="brand-name">KESI Launcher</div>
-            <div className="brand-sub">系统启动器</div>
+            <div className="brand-name">KESI</div>
+            <div className="brand-sub">企业级 IoT AI 综合管理平台</div>
           </div>
           <div className="theme-switch" role="group" aria-label="界面主题">
             <button
