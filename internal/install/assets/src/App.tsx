@@ -275,6 +275,26 @@ function App() {
     return off;
   }, []);
 
+  // 托盘"退出"确认：托盘菜单触发（Go 侧已显示启动器窗口），弹出 web 确认组件；
+  // 确认后调用 QuitFromTray —— darwin 先停止平台服务再退出，其它平台直接退出。
+  const [quitConfirm, setQuitConfirm] = useState(false);
+  useEffect(() => {
+    const off = Events.On("launcher:quit-confirm", () => setQuitConfirm(true));
+    return off;
+  }, []);
+
+  // 退出说明随平台不同：darwin 便携模式平台服务随启动器退出而停止；
+  // 其它平台服务独立运行不受影响。platform-mac 类由 main.tsx 按 UA 标记
+  // （同时用于 CSS 顶部让位），渲染时类已就位。
+  const quitNotice = document.documentElement.classList.contains("platform-mac")
+    ? "退出后平台服务将停止工作, 平台无法使用"
+    : "退出后平台继续运行, 平台可正常使用";
+
+  const confirmQuit = useCallback(() => {
+    setQuitConfirm(false);
+    void LauncherService.QuitFromTray().catch(console.error);
+  }, []);
+
   // 确认关闭 → 隐藏到系统托盘（应用与平台服务保持运行）
   const confirmClose = useCallback(() => {
     setCloseConfirm(false);
@@ -436,6 +456,23 @@ function App() {
                   确认
                 </button>
                 <button className="btn btn-ghost" onClick={() => setCloseConfirm(false)}>
+                  取消
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {quitConfirm && (
+          <div className="modal-overlay">
+            <div className="modal-card" role="dialog" aria-modal="true">
+              <h3 className="modal-title">确认要退出 Kesi 控制面板?</h3>
+              <p className="modal-message">{quitNotice}</p>
+              <div className="modal-actions">
+                <button className="btn btn-primary" onClick={confirmQuit}>
+                  确认
+                </button>
+                <button className="btn btn-ghost" onClick={() => setQuitConfirm(false)}>
                   取消
                 </button>
               </div>

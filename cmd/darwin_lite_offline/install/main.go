@@ -180,8 +180,11 @@ func setupSystemTray(app *application.App) {
 		_ = ReloadSystem()
 	})
 	menu.AddSeparator()
+	// 退出前确认：先显示启动器窗口承载 web 确认组件（"launcher:quit-confirm" 事件），
+	// 用户确认后前端调用 LauncherService.QuitFromTray：darwin 先停止平台服务再退出。
 	menu.Add("退出").OnClick(func(ctx *application.Context) {
-		app.Quit()
+		_ = BackToLauncher()
+		application.Get().Event.Emit("launcher:quit-confirm")
 	})
 	tray.SetMenu(menu)
 }

@@ -95,6 +95,16 @@ export function QuitApp(): $CancellablePromise<void> {
 }
 
 /**
+ * QuitFromTray 托盘"退出"确认后的退出。
+ * darwin 便携模式：平台服务随启动器进程存活，先停止服务再退出
+ * （停止失败仅告警、不阻断退出；OnShutdown 里的停止兜底会跳过已停服务）；
+ * 其它平台服务独立于启动器运行，直接退出，平台不受影响。
+ */
+export function QuitFromTray(): $CancellablePromise<void> {
+    return $Call.ByName("kesi/launcher/internal/install.LauncherService.QuitFromTray");
+}
+
+/**
  * StartServices 启动平台服务。
  * 平台按自身规定的顺序启动（如 lite_supervisor：kesi-supervisor → KesiPgsql → Kesi），
  * 已在运行的服务跳过。
