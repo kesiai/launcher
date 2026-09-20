@@ -14,17 +14,12 @@ vars:
   # Docker image for cross-compilation with CGO (used when CGO_ENABLED=1 on non-Windows)
   CROSS_IMAGE: wails-cross
 
+  GOOS: '{{.GOOS | default "windows"}}'
+
   # Multi-binary: inherit defaults from common Taskfile so callers can override.
-  BINARY: '{{.BINARY | default "windows_lite_online/install"}}'
-  FRONTEND: '{{.FRONTEND | default "install"}}'
-  FRONTEND_DIR: '{{.FRONTEND_DIR | default (printf "internal/%s/assets" .FRONTEND)}}'
-  GO_PACKAGE: '{{.GO_PACKAGE | default (printf "kesi/launcher/cmd/%s" .BINARY)}}'
-  OUTPUT_NAME: '{{.OUTPUT_NAME | default (.BINARY | splitList "/" | first)}}'
-  # 卸载器按安装方式配对内嵌：
-  #   windows_lite_online|windows_lite_offline → internal/install/windows/lite
-  #   windows_lite_supervisor_offline          → internal/install/windows/lite_supervisor
-  UNINSTALL_VARIANT: '{{.BINARY | splitList "/" | first}}'
-  UNINSTALL_EMBED_DIR: '{{if eq .UNINSTALL_VARIANT "windows_lite_supervisor_offline"}}internal/install/windows/lite_supervisor{{else}}internal/install/windows/lite{{end}}'
+  BINARY: 'windows'
+  OUTPUT_NAME: '{{.GOOS}}_{{.GOARCH}}_binary.exe'
+  UNINSTALL_OUTPUT_NAME: '{{.GOOS}}_{{.GOARCH}}_uninstall.exe'
 
 tasks:
   # build 是安装器入口（BINARY=<variant>/install）。卸载器构建走 build:uninstaller。
@@ -34,64 +29,40 @@ tasks:
   build:
     summary: Builds the Windows installer binary (BINARY=<variant>/install)
     cmds:
-      - task: embed:uninstaller
-        vars:
-          BINARY: '{{.BINARY}}'
-      # Auto-detect CGO: if CGO_ENABLED=1, use Docker; otherwise use native Go cross-compile
-      # 只传原始输入（BINARY/FRONTEND），派生变量（FRONTEND_DIR/OUTPUT_NAME 等）由
-      # build:native/build:docker 依各自进程文件级全局求值。
-      - task: '{{if and (ne OS "windows") (eq .CGO_ENABLED "1")}}build:docker{{else}}build:native{{end}}'
-        vars:
-          ARCH: '{{.ARCH}}'
-          DEV: '{{.DEV}}'
-          EXTRA_TAGS: '{{.EXTRA_TAGS}}'
-          OBFUSCATED: '{{.OBFUSCATED}}'
-          GARBLE_ARGS: '{{.GARBLE_ARGS}}'
-          BINARY: '{{.BINARY}}'
-          FRONTEND: '{{.FRONTEND}}'
+      - task: build:bindings
+      - cmd: go mod tidy
+      - task: build:uninstaller
+      - cmd: powershell -NoProfile -Command "Copy-Item -Force '{{.BIN_DIR}}/{{.UNINSTALL_OUTPUT_NAME}}' 'internal/install/windows/lite/Uninstall.exe'"
+      - task: build:installer
     vars:
       # Default to CGO_ENABLED=0 if not explicitly set
       CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
 
-  # embed:uninstaller 构建【当前安装方式对应的】卸载器（独立子进程），并把产物拷贝到
-  # internal/install/windows/{lite|lite_supervisor}/Uninstall.exe 供安装器 //go:embed 内嵌。
-  # 安装时由 release-uninstaller 步骤释放到安装目录，注册表 UninstallString 指向它。
-  # 配对关系：windows_lite_supervisor_offline ↔ lite_supervisor，其余（lite 在线/离线）↔ lite。
-  # 只在 build（安装器入口）的 deps 里触发；BINARY=*/uninstall 时通过 status 跳过，
-  # 卸载器构建路径（build:uninstaller → build:native）不经过本任务 → 结构上无递归。
-  # 每次安装器构建都重跑子进程，保证 Uninstall.exe 与当前 variant 一致且最新。
-  embed:uninstaller:
-    summary: Builds the variant's uninstaller and embeds it for the installer (skipped when building an uninstaller itself)
-    dir: '{{.ROOT_DIR}}'
-    status:
-      # 编译目标是卸载器自身（cmd/<variant>/uninstall）→ 跳过。
-      - powershell -Command "if ('{{.BINARY}}' -like '*/uninstall') { exit 0 } else { exit 1 }"
-    cmds:
-      # 子进程 CLI 必须带上 FRONTEND=uninstall 与 BINARY=<variant>/uninstall，
-      # 否则卸载器前端目录会沿用默认 install。
-      - cmd: powershell -Command "wails3 task windows:build:uninstaller BINARY={{.UNINSTALL_VARIANT}}/uninstall FRONTEND=uninstall; if (-not (Test-Path '{{.BIN_DIR}}/{{.UNINSTALL_VARIANT}}.exe')) { exit 1 }; Copy-Item '{{.BIN_DIR}}/{{.UNINSTALL_VARIANT}}.exe' '{{.UNINSTALL_EMBED_DIR}}/Uninstall.exe' -Force"
-        platforms: [windows]
-      - cmd: |
-          wails3 task windows:build:uninstaller BINARY='{{.UNINSTALL_VARIANT}}/uninstall' FRONTEND=uninstall
-          test -f '{{.BIN_DIR}}/{{.UNINSTALL_VARIANT}}.exe'
-          cp '{{.BIN_DIR}}/{{.UNINSTALL_VARIANT}}.exe' '{{.UNINSTALL_EMBED_DIR}}/Uninstall.exe'
-        platforms: [linux, darwin]
+  build:bindings:
+    - cmd: wails3 generate bindings -i -names -clean=false -ts -d ./internal/install/assets/bindings ./cmd/{{.BINARY}}/install/main.go
+    - cmd: wails3 generate bindings -i -names -clean=false -ts -d ./internal/uninstall/assets/bindings ./cmd/{{.BINARY}}/uninstall/main.go
 
-  # build:uninstaller 构建独立卸载器（cmd/<variant>/uninstall，默认 lite 在线版）。
-  # 用法：wails3 task windows:build:uninstaller BINARY=<variant>/uninstall FRONTEND=uninstall
-  # FRONTEND=uninstall 必须显式传（卸载器独立前端，bindings 写 internal/uninstall/assets）。
-  # 直接走 build:native，不触发 embed → 无递归，也不需要 Uninstall.exe 已存在。
   build:uninstaller:
     summary: Builds a standalone uninstaller binary for the given variant
-    vars:
-      UNINSTALL_BINARY: '{{.BINARY | default "windows_lite_online/uninstall"}}'
     cmds:
       - task: build:native
         vars:
-          BINARY: '{{.UNINSTALL_BINARY}}'
+          BINARY: '{{.BINARY}}/uninstall'
+          OUTPUT_NAME: '{{.UNINSTALL_OUTPUT_NAME}}'
+          GOARCH: '{{.GOARCH}}'
           FRONTEND: uninstall
-          ARCH: '{{.ARCH}}'
-          DEV: '{{.DEV}}'
+
+  build:installer:
+    summary: Builds a standalone installer binary for the given variant
+    cmds:
+      - cmd: cmd /c 'build\build.bat lite {{.GOOS}} {{.GOARCH}}'
+      - cmd: powershell -NoProfile -Command "Compress-Archive -Path 'Assets/lite/{{.GOOS}}-{{.GOARCH}}/data', 'Assets/lite/{{.GOOS}}-{{.GOARCH}}/lib' -DestinationPath 'internal/install/windows/lite/Package.zip' -Force"
+      - task: build:native
+        vars:
+          BINARY: '{{.BINARY}}/install'
+          OUTPUT_NAME: '{{.OUTPUT_NAME}}'
+          GOARCH: '{{.GOARCH}}'
+          FRONTEND: uninstall
 
   # build:native 纯编译：不内嵌卸载器。installer / uninstaller 都用它。
   build:native:
@@ -99,71 +70,29 @@ tasks:
     internal: true
     vars:
       BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui"{{end}}'
-    deps:
-      - task: common:go:mod:tidy
-      - task: common:build:frontend
-        vars:
-          BUILD_FLAGS:
-            ref: .BUILD_FLAGS
-          OBFUSCATED:
-            ref: .OBFUSCATED
-          DEV:
-            ref: .DEV
-          BINARY: '{{.BINARY}}'
-          FRONTEND: '{{.FRONTEND}}'
-          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
-      - task: common:generate:icons
     preconditions:
       - sh: '{{if eq .OBFUSCATED "true"}}command -v garble >/dev/null 2>&1{{else}}true{{end}}'
         msg: "garble is required for obfuscated builds. Install it with: go install mvdan.cc/garble@v0.16.0 (requires Go 1.24+). See https://github.com/burrowers/garble/releases for version/toolchain compatibility."
     cmds:
+      - cmd: wails3 generate icons -input build/appicon.png -windowsfilename build/windows/icon.ico
+#      - cmd: powershell Remove-item .skip-win.ico
       - task: generate:syso
         vars:
-          ARCH: '{{.ARCH}}'
+          GOARCH: '{{.GOARCH}}'
           BINARY: '{{.BINARY}}'
-      - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go build{{end}} {{.BUILD_FLAGS}} -o "{{.BIN_DIR}}/{{.OUTPUT_NAME}}{{exeExt}}" ./cmd/{{.BINARY}}'
+      - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go build{{end}} {{.BUILD_FLAGS}} -o "{{.BIN_DIR}}/{{.OUTPUT_NAME}}" ./cmd/{{.BINARY}}'
       - cmd: powershell Remove-item "cmd/{{.BINARY}}/*.syso"
         platforms: [windows]
+        vars:
+          GOARCH: '{{.GOARCH}}'
+          BINARY: '{{.BINARY}}'
       - cmd: rm -f "cmd/{{.BINARY}}"/*.syso
         platforms: [linux, darwin]
+        vars:
+          GOARCH: '{{.GOARCH}}'
+          BINARY: '{{.BINARY}}'
     env:
-      GOOS: windows
       CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
-      GOARCH: '{{.ARCH | default ARCH}}'
-
-  build:docker:
-    summary: Cross-compiles for Windows using Docker with Zig (for CGO builds on non-Windows)
-    internal: true
-    deps:
-      - task: common:build:frontend
-        vars:
-          OBFUSCATED:
-            ref: .OBFUSCATED
-          BINARY: '{{.BINARY}}'
-          FRONTEND_DIR: '{{.FRONTEND_DIR}}'
-      - task: common:generate:icons
-    preconditions:
-      - sh: docker info > /dev/null 2>&1
-        msg: "Docker is required for CGO cross-compilation. Please install Docker."
-      - sh: docker image inspect {{.CROSS_IMAGE}} > /dev/null 2>&1
-        msg: |
-          Docker image '{{.CROSS_IMAGE}}' not found.
-          Build it first: wails3 task setup:docker
-    cmds:
-      - task: generate:syso
-        vars:
-          ARCH: '{{.ARCH}}'
-          BINARY: '{{.BINARY}}'
-      - docker run --rm -v "{{.ROOT_DIR}}:/app" {{.DOCKER_MOUNTS}} -e APP_NAME="{{.APP_NAME}}" -e BINARY="{{.BINARY}}" -e OUTPUT_NAME="{{.OUTPUT_NAME}}" {{if .EXTRA_TAGS}}-e EXTRA_TAGS="{{.EXTRA_TAGS}}"{{end}} {{if eq .OBFUSCATED "true"}}-e OBFUSCATED=true{{end}} {{if .GARBLE_ARGS}}-e GARBLE_ARGS="{{.GARBLE_ARGS}}"{{end}} {{.CROSS_IMAGE}} windows {{.DOCKER_ARCH}}
-      - cmd: docker run --rm -v "{{.ROOT_DIR}}:/app" alpine chown -R $(id -u):$(id -g) /app/bin
-        platforms: [linux, darwin]
-      - rm -f "cmd/{{.BINARY}}"/*.syso
-    vars:
-      DOCKER_ARCH: '{{.ARCH | default "amd64"}}'
-      # Generate Docker volume mounts: Go module cache + go.mod replace directives
-      # Uses wails3 tool docker-mounts for cross-platform compatibility (Windows/Linux/macOS)
-      DOCKER_MOUNTS:
-        sh: 'wails3 tool docker-mounts'
 
   package:
     summary: Packages the application
@@ -181,10 +110,10 @@ tasks:
     cmds:
       # Go 只会链接【被编译包所在目录】下的 .syso。多二进制布局下必须输出到
       # cmd/<BINARY>/，manifest（UAC 级别）/图标/版本信息才会随 go build ./cmd/<BINARY> 嵌入 exe。
-      - wails3 generate syso -arch {{.ARCH}} -icon windows/icon.ico -manifest windows/wails.exe.manifest -info windows/info.json -out ../cmd/{{.BINARY}}/wails_windows_{{.ARCH}}.syso
+      - wails3 generate syso -arch {{.GOARCH}} -icon windows/icon.ico -manifest windows/wails.exe.manifest -info windows/info.json -out ../cmd/{{.BINARY}}/wails_windows_{{.GOARCH}}.syso
     vars:
-      ARCH: '{{.ARCH | default ARCH}}'
-      BINARY: '{{.BINARY | default "windows_lite_online/install"}}'
+      GOARCH: '{{.GOARCH}}'
+      BINARY: '{{.BINARY}}'
 
   create:nsis:installer:
     summary: Creates an NSIS installer

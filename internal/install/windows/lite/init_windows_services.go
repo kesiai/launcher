@@ -168,9 +168,9 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 	libDir := filepath.Join(installPath, "lib")
 	dataDir := filepath.Join(installPath, "data")
 
-	// 步骤 1: 替换配置文件 (0% - 25%)
+	// 步骤 1: 替换配置文件
 	LogInstall("步骤 1: 替换配置文件中的凭证")
-	progress.OnProgress(ctx, step, "已生成凭证", 0.03)
+	progress.OnProgress(ctx, step, "已生成凭证", 0.10)
 
 	err := replaceConfigFiles(libDir, creds)
 	if err != nil {
@@ -181,22 +181,8 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 
 	progress.OnProgress(ctx, step, "已生成配置", 0.25)
 
-	// 步骤 2: 安装 PM2 服务 (25% - 40%)
-	LogInstall("步骤 2: 安装 PM2 服务")
-	progress.OnProgress(ctx, step, "安装 PM2 服务", 0.28)
-
-	err = installPM2Service(ctx, installPath, step, progress)
-	if err != nil {
-		LogInstall("安装 PM2 服务失败: " + err.Error())
-		return creds, fmt.Errorf("安装 PM2 服务失败: %w", err)
-	}
-	LogInstall("PM2 服务安装完成")
-
-	progress.OnProgress(ctx, step, "安装 PM2 服务完成", 0.40)
-
-	// 步骤 3: 初始化数据库 (40% - 75%)
+	// 步骤 2: 初始化时序数据库
 	LogInstall("步骤 3: 初始化数据库")
-	progress.OnProgress(ctx, step, "初始化时序数据库", 0.42)
 
 	err = initInfluxDB(ctx, step, libDir, dataDir, creds.Password, progress)
 	if err != nil {
@@ -205,8 +191,9 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 	}
 	LogInstall("InfluxDB 初始化完成")
 
-	progress.OnProgress(ctx, step, "初始化平台数据库", 0.60)
+	progress.OnProgress(ctx, step, "初始化平台数据库", 0.40)
 
+	// 步骤 3: 初始化 postgres 数据库
 	err = initPostgreSQL(ctx, step, libDir, dataDir, creds.Password, progress)
 	if err != nil {
 		LogInstall("初始化 PostgreSQL 失败: " + err.Error())
@@ -214,9 +201,9 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 	}
 	LogInstall("PostgreSQL 初始化完成")
 
-	progress.OnProgress(ctx, step, "创建平台数据库系统服务", 0.75)
+	progress.OnProgress(ctx, step, "创建平台数据库系统服务", 0.55)
 
-	// 步骤 4: 创建 PostgreSQL Windows 服务 (75% - 90%)
+	// 步骤 4: 创建 postgres 服务
 	LogInstall("步骤 4: 创建 PostgreSQL Windows 服务")
 
 	err = createPgsqlService(installPath)
@@ -226,11 +213,21 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 	}
 	LogInstall("PostgreSQL 服务创建完成")
 
-	progress.OnProgress(ctx, step, "创建平台系统服务", 0.85)
+	progress.OnProgress(ctx, step, "创建平台系统服务", 0.70)
 
-	// 步骤 5: 创建 KESI 服务 (75% - 90%)
-	LogInstall("步骤 5: 创建 KESI 服务")
+	// 步骤 5: 安装 kesi-supervisor 服务
+	LogInstall("步骤 5: 安装 kesi-supervisor 服务")
 
+	err = installSupervisorService(ctx, installPath, step, progress)
+	if err != nil {
+		LogInstall("安装 kesi-supervisor 服务失败: " + err.Error())
+		return creds, fmt.Errorf("安装 kesi-supervisor 服务失败: %w", err)
+	}
+	LogInstall("kesi-supervisor 服务安装完成")
+
+	progress.OnProgress(ctx, step, "安装 kesi-supervisor 服务完成", 0.80)
+
+	// 步骤 6: 创建 kesi 服务
 	err = createKesiService(installPath)
 	if err != nil {
 		LogInstall("创建 KESI 服务失败: " + err.Error())
@@ -238,9 +235,9 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 	}
 	LogInstall("KESI 服务创建完成")
 
-	progress.OnProgress(ctx, step, "保存凭证信息", 0.95)
+	progress.OnProgress(ctx, step, "保存凭证信息", 0.90)
 
-	// 步骤 6: 保存凭证到文件 (90% - 100%)
+	// 步骤 6: 保存凭证到文件
 	LogInstall("步骤 6: 保存凭证到文件")
 
 	err = saveCredentials(installPath, creds)
@@ -260,176 +257,45 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 	return creds, nil
 }
 
-// installPM2Service 安装 PM2 Windows 服务。
-// PM2 脚本会基于工作目录自动查找 lib/node。
-// 需要管理员权限来设置系统环境变量和创建服务。
-func installPM2Service(ctx context.Context, installPath string, step task.Step, progress task.Progress) error {
-	exist, err := utils.CheckServiceExist("pm2.exe")
+// installSupervisorService 安装 kesi-supervisor Windows 服务。
+func installSupervisorService(ctx context.Context, installPath string, step task.Step, progress task.Progress) error {
+	serviceName := "kesi-supervisor"
+	exist, err := utils.CheckServiceExist(serviceName)
 	if err != nil {
-		return fmt.Errorf("检查 PM2 服务失败: %w", err)
+		return fmt.Errorf("检查 %s 服务失败: %w", serviceName, err)
 	}
+
+	progress.OnProgress(ctx, step, "创建平台系统服务", 0.72)
 
 	if !exist {
-		LogInstall("pm2-installer 未检测到 PM2 服务, 安装服务")
-		slog.Info("安装PM2: 未检测到 PM2 服务, 安装服务")
-
-		pm2Home := "C:\\ProgramData\\pm2\\"
-		if v := os.Getenv("PM2_HOME"); v != "" {
-			pm2Home = v
+		LogInstall("Supervisor 未检测到 " + serviceName + " 服务, 安装服务")
+		slog.Info(fmt.Sprintf("Supervisor: 未检测到 %s 服务, 安装服务", serviceName))
+		execpath := filepath.Join(installPath, "lib", "supervisor", "supervisord.exe")
+		configpath := filepath.Join(installPath, "lib", "supervisor", "supervisor.conf")
+		if err = utils.CreateService(serviceName, "Kesi 进程管理服务", filepath.Clean(execpath), []string{}, []string{"-c", filepath.Clean(configpath)}); err != nil {
+			return fmt.Errorf("创建 %s 服务失败: %w", serviceName, err)
 		}
-
-		if _, err = os.Stat(pm2Home); err == nil {
-			if v, err := os.ReadDir(pm2Home); err == nil && len(v) > 0 {
-				LogInstall(fmt.Sprintf("pm2-installer 未检测到 PM2 服务, 但是目录 %s 已存在并且不为空, 无法安装", pm2Home))
-				slog.Info("安装PM2: 未检测到 PM2 服务, 但是目录 %s 已存在并且不为空, 无法安装", pm2Home)
-				return fmt.Errorf("检测到目录 %s 已存在并且不为空, 无法安装 PM2 服务", pm2Home)
-			}
-		}
-
-		// 检查 pm2.exe
-		pm2InstallerDir := filepath.Join(installPath, "lib", "pm2", "pm2-installer")
-
-		// 检查 pm2-installer 目录是否存在
-		if !fileExists(pm2InstallerDir) {
-			LogInstall("pm2-installer 目录不存在: " + pm2InstallerDir)
-			return fmt.Errorf("pm2-installer 目录不存在: %s", pm2InstallerDir)
-		}
-		LogInstall("pm2-installer 目录: " + pm2InstallerDir)
-
-		progress.OnProgress(ctx, step, "安装 PM2 服务", 0.30)
-
-		npmrc := fmt.Sprintf(`echo package-lock=false
-echo global-style=true
-echo loglevel=error
-echo registry=https://registry.npmjs.org/
-echo prefix=%s`, filepath.Clean(filepath.Join(installPath, "lib", "node")))
-
-		if err := os.WriteFile(filepath.Join(pm2InstallerDir, ".npmrc"), []byte(npmrc), 0644); err != nil {
-			return fmt.Errorf("生成 .npmrc 文件失败: %w", err)
-		}
-
-		progress.OnProgress(ctx, step, "安装 PM2 服务", 0.32)
-
-		cmd := createHiddenCmd("npm", "run", "setup", "--registry", "https://registry.npmjs.org/")
-		cmd.Dir = pm2InstallerDir
-		//// stdout, err := cmd.StdoutPipe()
-		output, err := cmd.CombinedOutput()
-		if err != nil {
-			slog.Error(string(output))
-			_, _ = installLogger.Write([]byte(transformGBK2UTF8(output)))
-			return fmt.Errorf("安装 PM2 失败: %w", err)
-		}
-
-		installLogger.Log("PM2 服务已安装")
-
-		//go func() {
-		//	_ = transformGBK2UTF8Stream(stdout, installLogger)
-		//}()
-
-		//err = cmd.Run()
-		//if err != nil {
-		//	return fmt.Errorf("安装 PM2 失败: %w", err)
-		//}
-
-		// 执行 setup-packages.ps1 安装 npm 包
-		//setupPackagesScript := filepath.Join(pm2InstallerDir, "src", "windows", "setup-packages.ps1")
-		//if fileExists(setupPackagesScript) {
-		//	LogInstall("执行 setup-packages.ps1")
-		//	cmd := createHiddenCmd("powershell", "-ExecutionPolicy", "Bypass", "-File", setupPackagesScript)
-		//	cmd.Dir = pm2InstallerDir
-		//	output, err := cmd.CombinedOutput()
-		//	if err != nil {
-		//		outputText := transformGBK2UTF8(output)
-		//		LogInstall("setup-packages.ps1 执行失败: " + outputText)
-		//		return fmt.Errorf("执行 setup-packages.ps1 失败: %s, %w", outputText, err)
-		//	}
-		//	LogInstall("setup-packages.ps1 执行完成")
-		//}
-		//
-		//progress.OnProgress(ctx, step, "安装 PM2 服务", 0.35)
-		//
-		//// 执行 setup-service.ps1 创建 Windows 服务
-		//setupServiceScript := filepath.Join(pm2InstallerDir, "src", "windows", "setup-service.ps1")
-		//if fileExists(setupServiceScript) {
-		//	LogInstall("执行 setup-service.ps1")
-		//	cmd := createHiddenCmd("powershell", "-ExecutionPolicy", "Bypass", "-File", setupServiceScript)
-		//	cmd.Dir = pm2InstallerDir
-		//	output, err := cmd.CombinedOutput()
-		//	if err != nil {
-		//		outputText := transformGBK2UTF8(output)
-		//		LogInstall("setup-service.ps1 执行失败: " + outputText)
-		//		return fmt.Errorf("执行 setup-service.ps1 失败: %s, %w", outputText, err)
-		//	}
-		//	LogInstall("setup-service.ps1 执行完成")
-		//}
-
-		progress.OnProgress(ctx, step, "安装 PM2 服务", 0.38)
-
-		settings := [][]string{
-			{"set", "pm2-logrotate:retain", "10"},
-			{"set", "pm2-logrotate:max_size ", "10M"},
-			{"set", "pm2-logrotate:compress", "true"},
-		}
-
-		for _, setting := range settings {
-			cmd := createHiddenCmd("pm2", setting...)
-			cmd.Dir = pm2InstallerDir
-			output, err := cmd.CombinedOutput()
-			if err != nil {
-				outputTxt := transformGBK2UTF8(output)
-				LogInstall("pm2-installer 设置日志配置 " + setting[1] + "  失败: " + outputTxt)
-				return fmt.Errorf("设置 PM2 日志配置失败: %s, %w", outputTxt, err)
-			}
-		}
-
-		// 执行 setup-packages.ps1 安装 npm 包
-		//setupPackagesScript := filepath.Join(pm2InstallerDir, "src", "windows", "setup-packages.ps1")
-		//if fileExists(setupPackagesScript) {
-		//	LogInstall("执行 setup-packages.ps1")
-		//	cmd := createHiddenCmd("powershell", "-ExecutionPolicy", "Bypass", "-File", setupPackagesScript)
-		//	cmd.Dir = pm2InstallerDir
-		//	output, err := cmd.CombinedOutput()
-		//	if err != nil {
-		//		outputTxt := transformGBK2UTF8(output)
-		//		LogInstall("setup-packages.ps1 执行失败: " + outputTxt)
-		//		return fmt.Errorf("执行 setup-packages.ps1 失败: %s, %w", outputTxt, err)
-		//	}
-		//	LogInstall("setup-packages.ps1 执行完成")
-		//}
-		//
-		//progress.OnProgress(ctx, step, "安装 PM2 服务", 0.38)
-		//
-		//// 执行 setup-service.ps1 创建 Windows 服务
-		//setupServiceScript := filepath.Join(pm2InstallerDir, "src", "windows", "setup-service.ps1")
-		//if fileExists(setupServiceScript) {
-		//	LogInstall("执行 setup-service.ps1")
-		//	cmd := createHiddenCmd("powershell", "-ExecutionPolicy", "Bypass", "-File", setupServiceScript)
-		//	cmd.Dir = pm2InstallerDir
-		//	output, err := cmd.CombinedOutput()
-		//	if err != nil {
-		//		outputTxt := transformGBK2UTF8(output)
-		//		LogInstall("setup-service.ps1 执行失败: " + outputTxt)
-		//		return fmt.Errorf("执行 setup-service.ps1 失败: %s, %w", outputTxt, err)
-		//	}
-		//	LogInstall("setup-service.ps1 执行完成")
-		//}
 	} else {
-		slog.Info("安装PM2: 检测到 PM2 服务, 不执行安装")
-		LogInstall("pm2-installer 检测到 PM2 服务, 不执行安装")
+		slog.Info(fmt.Sprintf("Supervisor: 检测到 %s 服务, 不执行安装", serviceName))
+		LogInstall("Supervisor 检测到 " + serviceName + " 服务, 不执行安装")
 	}
 
-	running, err := utils.CheckServiceIsRunning("pm2.exe")
+	progress.OnProgress(ctx, step, "创建平台系统服务", 0.75)
+
+	running, err := utils.CheckServiceIsRunning(serviceName)
 	if err != nil {
-		return fmt.Errorf("检查 PM2 服务失败: %w", err)
+		return fmt.Errorf("检查 kesi-supervisor 服务失败: %w", err)
 	}
 
 	if !running {
-		slog.Info("安装PM2: 检测到 PM2 服务, 未运行, 启动服务")
-		LogInstall("pm2-installer 检测到 PM2 服务, 未运行, 启动服务")
-		if err := utils.StartService("pm2.exe"); err != nil {
-			return fmt.Errorf("启动 PM2 服务失败: %w", err)
+		slog.Info(fmt.Sprintf("Supervisor: 检测到 %s 服务, 未运行, 启动服务", serviceName))
+		LogInstall("Supervisor 检测到 " + serviceName + " 服务, 未运行, 启动服务")
+		if err := utils.StartService(serviceName); err != nil {
+			return fmt.Errorf("启动 %s 服务失败: %w", serviceName, err)
 		}
 	}
+
+	progress.OnProgress(ctx, step, "创建平台系统服务", 0.78)
 
 	return nil
 }
@@ -470,6 +336,12 @@ func replaceConfigFiles(libDir string, creds Credentials) error {
 			replaces: map[string]string{
 				"{OPERATION_API_KEY}": creds.OperationAPIKey,
 				"{SCRIPT_DIR}":        scriptDir,
+			},
+		},
+		{
+			file: filepath.Join(libDir, "supervisor", "supervisor.conf"),
+			replaces: map[string]string{
+				"{SCRIPT_DIR}": scriptDir,
 			},
 		},
 	}
@@ -546,7 +418,7 @@ func initInfluxDB(ctx context.Context, step task.Step, libDir, dataDir, password
 		LogInstall("InfluxDB 配置文件路径已更新")
 	}
 
-	progress.OnProgress(ctx, step, "初始化时序数据库", 0.45)
+	progress.OnProgress(ctx, step, "初始化时序数据库", 0.30)
 
 	// 启动 InfluxDB
 	LogInstall("启动 InfluxDB 服务")
@@ -563,7 +435,7 @@ func initInfluxDB(ctx context.Context, step task.Step, libDir, dataDir, password
 	LogInstall("等待 InfluxDB 就绪...")
 	time.Sleep(8 * time.Second)
 
-	progress.OnProgress(ctx, step, "初始化时序数据库", 0.50)
+	progress.OnProgress(ctx, step, "初始化时序数据库", 0.35)
 
 	// 创建管理员用户
 	if fileExists(influxExe) {
@@ -582,8 +454,9 @@ func initInfluxDB(ctx context.Context, step task.Step, libDir, dataDir, password
 
 	// 停止 InfluxDB
 	LogInstall("停止 InfluxDB 服务")
-	if p := cmd.Process; p != nil {
-		_ = p.Kill()
+	if cmd.Process != nil {
+		_ = cmd.Process.Kill()
+		time.Sleep(3 * time.Second)
 	}
 	killProcess("influxd.exe")
 	time.Sleep(2 * time.Second)
@@ -617,7 +490,7 @@ func initPostgreSQL(ctx context.Context, step task.Step, libDir, dataDir, passwo
 		return nil
 	}
 
-	progress.OnProgress(ctx, step, "初始化平台数据库", 0.70)
+	progress.OnProgress(ctx, step, "初始化平台数据库", 0.45)
 
 	// 创建密码文件
 	pwFile := filepath.Join(os.TempDir(), "pg_pwfile.txt")
@@ -636,6 +509,8 @@ func initPostgreSQL(ctx context.Context, step task.Step, libDir, dataDir, passwo
 		return fmt.Errorf("initdb 失败: %s, %w", outputTxt, err)
 	}
 	LogInstall("PostgreSQL 数据目录初始化成功")
+
+	progress.OnProgress(ctx, step, "初始化平台数据库", 0.50)
 
 	return nil
 }
@@ -685,17 +560,6 @@ func createHiddenCmd(name string, args ...string) *exec.Cmd {
 		args = append([]string{"-WindowStyle", "Hidden"}, args...)
 	}
 	cmd := exec.Command(name, args...)
-	envs := os.Environ()
-	systemRoot := os.Getenv("SystemRoot")
-	for i := range envs {
-		env := envs[i]
-		if strings.HasPrefix(env, "PATH=") || strings.HasPrefix(env, "Path=") || strings.HasPrefix(env, "path=") {
-			envs[i] = strings.ReplaceAll(envs[i], "%SystemRoot%", systemRoot)
-			envs[i] = strings.ReplaceAll(envs[i], "%SYSTEMROOT%", systemRoot)
-			break
-		}
-	}
-	cmd.Env = envs
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	return cmd
 }
@@ -721,8 +585,8 @@ func createPgsqlService(installPath string) error {
 
 	// 检查 KesiPgsql 服务是否已存在
 	if v, err := utils.CheckServiceExist(serviceName); err != nil {
-		LogInstall("检测服务 " + serviceName + " 是否存在失败: " + err.Error())
-		return fmt.Errorf("检测服务 %s 是否存在失败: %+v", serviceName, err)
+		LogInstall("检测 " + serviceName + " 服务是否存在失败: " + err.Error())
+		return fmt.Errorf("检测服务 %s 是否存在失败, %+v", serviceName, err)
 	} else if v {
 		LogInstall(serviceName + " 服务已存在，跳过创建")
 		return nil
@@ -745,12 +609,13 @@ func createPgsqlService(installPath string) error {
 
 	// 启动服务
 	LogInstall("启动 PostgreSQL 服务: " + serviceName)
+
 	if err := utils.StartService(serviceName); err != nil {
-		LogInstall("启动服务 " + serviceName + " 失败: " + err.Error())
+		LogInstall("PostgreSQL 服务已失败: " + err.Error())
 		return fmt.Errorf("启动服务 %s 失败: %w", serviceName, err)
-	} else {
-		LogInstall("PostgreSQL 服务已启动")
 	}
+
+	LogInstall("PostgreSQL 服务已启动")
 
 	return nil
 }
@@ -845,7 +710,7 @@ func updatePgPortInConfig(installPath string, port int) error {
 
 // createKesiService 创建 KESI Windows 服务。
 // 使用 sc create 命令将 operation.exe 注册为 Windows 服务，服务名为 Kesi。
-// 服务依赖 PM2 和 KesiPgsql 服务。
+// 服务依赖 kesi-supervisor 和 KesiPgsql 服务。
 func createKesiService(installPath string) error {
 	serviceName := "Kesi"
 	operationExe := filepath.Join(installPath, "lib", "operation", "operation.exe")
@@ -858,37 +723,26 @@ func createKesiService(installPath string) error {
 
 	// 检查 Kesi 服务是否已存在
 	if v, err := utils.CheckServiceExist(serviceName); err != nil {
-		LogInstall("检测服务 " + serviceName + " 是否存在失败: " + err.Error())
-		return fmt.Errorf("检测服务 %s 是否存在失败: %+v", serviceName, err)
+		LogInstall("检测 " + serviceName + " 服务是否存在失败: " + err.Error())
+		return fmt.Errorf("检测服务 %s 是否存在失败, %+v", serviceName, err)
 	} else if v {
 		LogInstall(serviceName + " 服务已存在，跳过创建")
 		return nil
 	}
 
 	// 使用 sc create 创建服务，设置依赖关系
-	// binPath 需要包含 -runEnv pm2 参数
+	// binPath 需要包含 -runEnv supervisor 参数
 	LogInstall("创建 Windows 服务: " + serviceName)
 
-	// sc 命令的参数格式：key= value（等号后有空格）
-	// binPath 值中的路径需要用引号包围，以支持带空格的路径
-	binPathValue := fmt.Sprintf("\"%s\" -runEnv pm2", operationExe)
-	LogInstall("binPath: " + binPathValue)
-
-	err := utils.CreateService(serviceName, "KESI 平台服务", operationExe, []string{"pm2.exe", "KesiPgsql"}, []string{"-runEnv", "pm2"})
-	if err != nil {
-		LogInstall("创建服务失败: " + err.Error())
-		return fmt.Errorf("创建服务  %s 失败: %w", serviceName, err)
+	if err := utils.CreateService(serviceName, "Kesi 平台服务", filepath.Clean(operationExe), []string{"kesi-supervisor", "KesiPgsql"}, []string{"-runEnv", "supervisor"}); err != nil {
+		return fmt.Errorf("创建 %s 服务失败: %w", serviceName, err)
 	}
+
 	LogInstall("服务创建成功: " + serviceName)
 
-	// 启动服务
-	LogInstall("启动 KESI 服务: " + serviceName)
 	if err := utils.StartService(serviceName); err != nil {
-		LogInstall("启动服务 " + serviceName + " 失败: " + err.Error())
 		return fmt.Errorf("启动服务 %s 失败: %w", serviceName, err)
 	}
-
-	LogInstall("KESI 服务已启动")
 
 	return nil
 }

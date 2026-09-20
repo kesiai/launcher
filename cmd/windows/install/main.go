@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"kesi/launcher/internal/appicon"
 	"kesi/launcher/internal/install"
-	"kesi/launcher/internal/install/windows/lite_supervisor"
+	"kesi/launcher/internal/install/windows/lite"
 	"kesi/launcher/pkg/config"
 	"kesi/launcher/pkg/utils"
 	"log"
@@ -43,7 +43,7 @@ func main() {
 		Description: "企业级 IoT AI 综合管理平台",
 		Icon:        appicon.Icon,
 		Services: []application.Service{
-			application.NewService(install.NewLauncherService(lite_supervisor.NewWindowsLiteOfflineService())),
+			application.NewService(install.NewLauncherService(lite.NewWindowsLiteOfflineService())),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(install.Frontend),

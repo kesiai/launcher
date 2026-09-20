@@ -19,3 +19,4 @@ Package.zip
 # Windows: Uninstall.exe ; Linux arm64: Uninstall (no extension, into internal/install/linux/arm64)
 Uninstall.exe
 Uninstall
+!cmd/windows/uninstall

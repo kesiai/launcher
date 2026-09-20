@@ -1,0 +1,24 @@
+url: https://d.gtsiot.cn/gtsiot-hub/release/latest
+
+data: Assets/data
+
+lite:
+  data: Assets/lite/{GOOS}-{GOARCH}
+  packages:
+    server:
+    - name: kesi
+      path: Assets/lite/{GOOS}-{GOARCH}/lib/service/kesi
+      updateVersion: true
+    - name: operation
+      path: Assets/lite/{GOOS}-{GOARCH}/lib/operation
+      updateConfigPath: true
+    # 平台无关的数据包：任何 GOOS/GOARCH 都下载同一个 zip，只取包内 i18n 目录
+    - name: i18n-errcode
+      asset: i18n-errcode-windows-x86_64.zip
+      subdir: i18n
+      path: Assets/lite/{GOOS}-{GOARCH}/data/i18n
+    front:
+    - name: kesi_admin
+      path: Assets/lite/{GOOS}-{GOARCH}/data/web/html
+    - name: kesi_operation
+      path: Assets/lite/{GOOS}-{GOARCH}/lib/operation/build

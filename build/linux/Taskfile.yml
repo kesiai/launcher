@@ -14,7 +14,6 @@ tasks:
   build:
     summary: 构建 Linux 平台安装包
     cmds:
-      - cmd: echo "{{.BINARY}}"
       - task: build:bindings
         vars:
           BINARY: '{{.BINARY}}'

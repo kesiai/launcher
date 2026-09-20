@@ -94,14 +94,6 @@ func (i *initServiceStep) Prepare(ctx context.Context) (bool, error) {
 }
 
 func (i *initServiceStep) Before(ctx context.Context) error {
-	configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
-	nodePath := filepath.FromSlash(filepath.ToSlash(filepath.Join(configs.Path, "lib", "node")))
-	if err := utils.AppendEnvironment("PATH", nodePath); err != nil {
-		return fmt.Errorf("设置 NODE 环境变量失败: %+v", err)
-	}
-	if err := utils.AppendProcessEnvironment("PATH", nodePath); err != nil {
-		return fmt.Errorf("设置进程 NODE 环境变量失败: %+v", err)
-	}
 	return nil
 }
 

@@ -8,6 +8,7 @@ import (
 	"kesi/launcher/pkg/task"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/alexmullins/zip"
 )
@@ -67,11 +68,16 @@ func (u UnpackPackage) Execute(ctx context.Context, progress task.Progress) erro
 	lastPercent := 0.0
 	for _, file := range reader.File {
 		target := filepath.Join(configs.Path, file.Name)
-		if file.FileInfo().IsDir() {
+		fmt.Printf("%s -> %s, %v\r\n", file.Name, target, file.FileInfo().IsDir())
+		if file.FileInfo().IsDir() || strings.HasSuffix(file.Name, "/") || strings.HasSuffix(file.Name, "\\") {
 			if err := os.MkdirAll(target, 0755); err != nil {
 				return fmt.Errorf("创建目录 '%s' 失败, %+v", file.Name, err)
 			}
 		} else {
+			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+				return fmt.Errorf("创建目录 '%s' 失败, %+v", filepath.Dir(target), err)
+			}
+
 			targetFile, err := os.OpenFile(target, os.O_RDWR|os.O_CREATE|os.O_TRUNC, file.Mode())
 			if err != nil {
 				return fmt.Errorf("解压安装内文件 '%s' 失败, %+v", file.Name, err)

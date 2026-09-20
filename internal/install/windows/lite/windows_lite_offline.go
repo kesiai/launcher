@@ -6,7 +6,6 @@ import (
 	"context"
 	"embed"
 	"kesi/launcher/internal/install"
-	"kesi/launcher/internal/install/common"
 	"kesi/launcher/pkg/config"
 	"kesi/launcher/pkg/task"
 	"kesi/launcher/pkg/utils"
@@ -26,8 +25,8 @@ func NewWindowsLiteOfflineService() install.InstallService {
 	return &windowsOfflineInstallService{
 		steps: []task.Step{
 			&envCheckStep{},
-			common.NewUnpackEmbedPackage(packageFile),
-			&common.UnpackPackage{},
+			// 准备安装 = 提取安装包 + 解压安装包（合并为一个步骤，两者作为子步骤执行）
+			newPreparePackageStep(packageFile),
 			&initServiceStep{},
 			&releaseUninstallerStep{},
 			&registryStep{},
@@ -36,6 +35,8 @@ func NewWindowsLiteOfflineService() install.InstallService {
 }
 
 type windowsOfflineInstallService struct {
+	// serviceControl 提供服务启停能力（install.ServiceController）
+	serviceControl
 	steps []task.Step
 }
 

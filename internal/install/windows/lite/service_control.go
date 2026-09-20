@@ -1,6 +1,6 @@
 //go:build windows
 
-package lite_supervisor
+package lite
 
 import (
 	"context"
