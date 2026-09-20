@@ -42,18 +42,6 @@ export default function InstalledView({
 }: Props) {
   return (
     <>
-      <div className="brand-row">
-        <div>
-          <h2 className="brand-name">{info.name}</h2>
-        </div>
-        <span className="badge ok">
-          <span className="dot" />
-          已安装 {info.version}
-        </span>
-      </div>
-
-      <p className="desc">{info.description}</p>
-
       {/* 访问地址：均在启动器内独立窗口打开 */}
       <button className="url-pill url-pill-btn" title="点击在应用内打开平台" onClick={onEnter}>
         <GlobeIcon size={14} />

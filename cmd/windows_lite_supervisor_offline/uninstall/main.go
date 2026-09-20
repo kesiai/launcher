@@ -40,6 +40,9 @@ func main() {
 		Height:           720,
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              "/",
+		// 禁止用户拖拽改变窗口大小；尺寸仍由前端按内容自适应调整
+		// （SetSize/Maximise 是程序调用，不受 DisableResize 影响）。
+		DisableResize: true,
 	})
 
 	if err := app.Run(); err != nil {

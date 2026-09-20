@@ -288,11 +288,12 @@ function App() {
   return (
     <div className="app">
       <div className="card">
+        {/* has-corner-status：右上角有安装状态角标时，头部行让出右侧空间避免重叠 */}
         <div className="brand">
           <span className="brand-mark">
-            <RocketIcon size={24} />
+            <RocketIcon size={32} />
           </span>
-          <div>
+          <div className="brand-info">
             <div className="brand-name">KESI</div>
             <div className="brand-sub">企业级 IoT AI 综合管理平台</div>
           </div>
@@ -327,6 +328,24 @@ function App() {
           </div>
         </div>
 
+        {/* 安装状态徽标：已安装（含版本号）/ 未安装 —— 独立成行、右对齐，不与标题同行 */}
+        {phase.kind === "installed" && info && (
+          <div className="status-row">
+            <span className="badge ok">
+              <span className="dot" />
+              已安装 {info.version}
+            </span>
+          </div>
+        )}
+        {phase.kind === "guide" && (
+          <div className="status-row">
+            <span className="badge warn">
+              <span className="dot" />
+              未安装
+            </span>
+          </div>
+        )}
+
         {phase.kind === "loading" && (
           <div className="splash">
             <span className="splash-mark">
@@ -354,9 +373,8 @@ function App() {
           />
         )}
 
-        {phase.kind === "guide" && info && (
+        {phase.kind === "guide" && (
           <InstallGuideView
-            info={info}
             steps={phase.steps}
             percent={phase.percent}
             message={phase.message}

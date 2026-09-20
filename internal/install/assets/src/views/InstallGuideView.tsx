@@ -1,9 +1,8 @@
-import {type InstallStepStatus, type SystemInfo} from "../../bindings/kesi/launcher/internal/install";
+import {type InstallStepStatus} from "../../bindings/kesi/launcher/internal/install";
 import {CheckIcon, FolderIcon, InfoIcon, PowerIcon, RocketIcon, XIcon} from "../icons";
 import {useMemo} from "react";
 
 interface Props {
-  info: SystemInfo;
   steps: InstallStepStatus[];
   percent: number;
   message: string;
@@ -23,22 +22,11 @@ export function StepIcon({ status }: { status: string }) {
   return <span style={{ width: 7, height: 7, borderRadius: "50%", background: "currentColor" }} />;
 }
 
-export default function InstallGuideView({ info, steps, percent, message, installing, installPath, disableSelectPath = false, onSelectPath, onStart, onQuit }: Props) {
+export default function InstallGuideView({ steps, percent, message, installing, installPath, disableSelectPath = false, onSelectPath, onStart, onQuit }: Props) {
     const current = useMemo(() => steps.find((s) => s.status === "running"), [steps]);
 
   return (
     <>
-      <div className="brand-row">
-        <div>
-          <h2 className="brand-name">{info.name}</h2>
-        </div>
-        <span className="badge warn">
-          <span className="dot" />
-          未安装
-        </span>
-      </div>
-
-      <p className="desc">{info.description}</p>
       <p className="message-line">
         <InfoIcon size={15} />
         <span>检测到系统尚未安装，点击下方按钮开始安装。</span>

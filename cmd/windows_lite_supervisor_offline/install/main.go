@@ -67,6 +67,9 @@ func main() {
 		},
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              "/",
+		// 禁止用户拖拽改变窗口大小；尺寸仍由前端按内容自适应调整
+		// （SetSize/Maximise 是程序调用，不受 DisableResize 影响）。
+		DisableResize: true,
 	})
 	// 关闭启动器窗口 → 前端弹出 web 确认组件（"launcher:close-confirm" 事件）：
 	// 确认 → LauncherService.HideToTray() 隐藏到托盘；取消 → 保持窗口打开。
