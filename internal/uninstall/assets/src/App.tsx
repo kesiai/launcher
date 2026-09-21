@@ -114,7 +114,7 @@ function App() {
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
 
-  // 语言：中文 / 英文，默认跟随系统，选择持久化到 localStorage（kesi.lang），
+  // 语言：中文 / 英文，每次启动跟随系统（不持久化，手动切换仅本次会话生效），
   // 由 src/i18n.ts 维护模块态 + 本 state 镜像触发重渲染；切换同时调 SetLocale
   // 同步后端下发文案（步骤标题/进度/结果消息）与窗口标题。
   const [lang, setLangState] = useState<Lang>(() => getLang());

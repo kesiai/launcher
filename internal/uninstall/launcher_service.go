@@ -44,8 +44,10 @@ func NewLauncherService(svc UninstallService) *LauncherService {
 }
 
 // SetLocale 设置界面语言（前端启动时与手动切换「中 / EN」时调用）。
+// 每次调用记录语言日志（前端每次启动都会先调一次，即为启动语言日志）。
 // 设置后广播 "locale:changed" 事件：cmd main 在 Go 侧订阅并重建窗口标题。
 func (s *LauncherService) SetLocale(locale string) error {
+	slog.Info(fmt.Sprintf("界面语言: %s", locale))
 	i18n.SetLang(locale)
 	application.Get().Event.Emit("locale:changed", locale)
 	return nil

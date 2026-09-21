@@ -11,7 +11,7 @@ if (/Macintosh|Mac OS X/i.test(navigator.userAgent)) {
   document.documentElement.classList.add('platform-mac')
 }
 
-// 先应用持久化的主题与语言（防首帧闪色/闪语言），再初始化窗口自适应
+// 先应用主题（持久化）与语言（每次跟随系统，防首帧闪色/闪语言），再初始化窗口自适应
 initTheme()
 initLang()
 
