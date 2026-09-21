@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialogs, Events } from "@wailsio/runtime";
 import {
   LauncherService,
@@ -265,11 +265,18 @@ function App() {
     return off;
   }, []);
 
-  // 托盘"退出"确认：托盘菜单触发（Go 侧已显示启动器窗口），弹出 web 确认组件；
-  // 确认后的执行流程见 confirmQuit（darwin 先等平台服务停止，其它平台直接退出）。
+  // 托盘"退出"确认：托盘菜单触发（Go 侧已显示启动器窗口，事件附带确认前
+  // 窗口是否可见的标记 —— 不可见 = 托盘态唤起，取消时需退回托盘），
+  // 弹出 web 确认组件；确认后的执行流程见 confirmQuit（darwin 先等平台
+  // 服务停止，其它平台直接退出）。
   const [quitConfirm, setQuitConfirm] = useState(false);
+  const quitWasVisible = useRef(true);
   useEffect(() => {
-    const off = Events.On("launcher:quit-confirm", () => setQuitConfirm(true));
+    const off = Events.On("launcher:quit-confirm", (e: { data?: boolean }) => {
+      // 事件未携带标记时默认原本可见（取消不隐藏，维持旧行为）
+      quitWasVisible.current = e.data !== false;
+      setQuitConfirm(true);
+    });
     return off;
   }, []);
 
@@ -306,6 +313,15 @@ function App() {
     setQuitConfirm(false);
     void LauncherService.QuitFromTray().catch(console.error);
   }, [quitting, isMacPlatform]);
+
+  // 取消退出：关闭确认组件；若确认是从托盘态唤起的（确认前窗口不可见），
+  // 隐藏启动器窗口直接退回托盘，而不是停留在已安装界面。
+  const cancelQuit = useCallback(() => {
+    setQuitConfirm(false);
+    if (!quitWasVisible.current) {
+      void LauncherService.HideToTray().catch(console.error);
+    }
+  }, []);
 
   // 确认关闭 → 隐藏到系统托盘（应用与平台服务保持运行）
   const confirmClose = useCallback(() => {
@@ -499,7 +515,7 @@ function App() {
                     t("action.confirm")
                   )}
                 </button>
-                <button className="btn btn-ghost" onClick={() => setQuitConfirm(false)} disabled={quitting}>
+                <button className="btn btn-ghost" onClick={cancelQuit} disabled={quitting}>
                   {t("action.cancel")}
                 </button>
               </div>

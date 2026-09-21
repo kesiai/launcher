@@ -37,6 +37,7 @@ export function QuitApp(): $CancellablePromise<void> {
 
 /**
  * SetLocale 设置界面语言（前端启动时与手动切换「中 / EN」时调用）。
+ * 每次调用记录语言日志（前端每次启动都会先调一次，即为启动语言日志）。
  * 设置后广播 "locale:changed" 事件：cmd main 在 Go 侧订阅并重建窗口标题。
  */
 export function SetLocale(locale: string): $CancellablePromise<void> {

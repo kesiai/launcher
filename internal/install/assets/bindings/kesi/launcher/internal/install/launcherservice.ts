@@ -111,6 +111,7 @@ export function QuitFromTray(): $CancellablePromise<void> {
 
 /**
  * SetLocale 设置界面语言（前端启动时与手动切换时调用）。
+ * 每次调用记录语言日志（前端每次启动都会先调一次，即为启动语言日志）。
  * 设置后广播 "locale:changed" 事件：cmd mains 在 Go 侧订阅并重建
  * 窗口标题与托盘菜单（它们在 SetLocale 之前已按默认中文创建）。
  */

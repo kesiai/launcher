@@ -167,11 +167,14 @@ func buildTrayMenu(app *application.App) *application.Menu {
 		_ = ReloadSystem()
 	})
 	menu.AddSeparator()
-	// 退出前确认：先显示启动器窗口承载 web 确认组件（"launcher:quit-confirm" 事件），
-	// 用户确认后前端调用 LauncherService.QuitFromTray（其它平台服务独立运行，直接退出）。
+	// 退出前确认：先显示启动器窗口承载 web 确认组件（"launcher:quit-confirm"
+	// 事件，附带确认前窗口是否可见的标记）。用户确认后前端调用
+	// LauncherService.QuitFromTray（服务独立运行，直接退出）；取消时若
+	// 确认前是托盘态（窗口不可见），前端隐藏窗口退回托盘。
 	menu.Add(i18n.T("native.tray-quit")).OnClick(func(ctx *application.Context) {
+		wasVisible := launcherWindow.IsVisible()
 		_ = BackToLauncher()
-		application.Get().Event.Emit("launcher:quit-confirm")
+		application.Get().Event.Emit("launcher:quit-confirm", wasVisible)
 	})
 	return menu
 }

@@ -34,6 +34,8 @@ tasks:
       - task: build:uninstaller
       - cmd: powershell -NoProfile -Command "Copy-Item -Force '{{.BIN_DIR}}/{{.UNINSTALL_OUTPUT_NAME}}' 'internal/install/windows/lite/Uninstall.exe'"
       - task: build:installer
+        vars:
+          OUTPUT_NAME: "kesi_windows_{{.GOARCH}}_binary_installer.exe"
     vars:
       # Default to CGO_ENABLED=0 if not explicitly set
       CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
