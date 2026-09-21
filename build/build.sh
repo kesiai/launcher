@@ -11,6 +11,6 @@ if [ "$GOARCH" = "x86_64" ]; then
 fi
 
 echo "Build $PACKAGE of $GOOS-$GOARCH"
-echo "go run ./build.go --package=\"PACKAGE\" --goos=\"$GOOS\" --goarch=\"$TARGET_GOARCH\""
+echo "go run ./build.go --package=\"$PACKAGE\" --goos=\"$GOOS\" --goarch=\"$TARGET_GOARCH\""
 
 go run ./build/build.go --package="$PACKAGE" --goos="$GOOS" --goarch="$TARGET_GOARCH"

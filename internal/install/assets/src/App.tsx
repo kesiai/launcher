@@ -13,7 +13,6 @@ import { MonitorIcon, MoonIcon, SunIcon } from "./icons";
 import { getThemeMode, setThemeMode, type ThemeMode } from "./theme";
 import InstalledView from "./views/InstalledView";
 import InstallGuideView from "./views/InstallGuideView";
-import UninstallGuideView from "./views/UninstallGuideView";
 import ResultView from "./views/ResultView";
 
 // 视图状态机
@@ -21,7 +20,6 @@ type Phase =
   | { kind: "loading" }
   | { kind: "installed" }
   | { kind: "guide"; installing: boolean; steps: InstallStepStatus[]; percent: number; message: string }
-  | { kind: "uninstall-guide"; uninstalling: boolean; steps: InstallStepStatus[]; percent: number; message: string }
   | { kind: "done"; result: InstallResult; title: string }
   | { kind: "error"; title: string; message: string; retry: () => void };
 
@@ -30,15 +28,6 @@ const defaultSteps: InstallStepStatus[] = [
   { id: "prepare", title: "准备安装", status: "pending", message: "等待开始" },
   { id: "deploy", title: "解压文件", status: "pending", message: "等待开始" },
   { id: "init", title: "初始化服务", status: "pending", message: "等待开始" },
-];
-
-const defaultUninstallSteps: InstallStepStatus[] = [
-  { id: "stop-kesi", title: "停止 Kesi 服务", status: "pending", message: "等待开始" },
-  { id: "stop-pgsql", title: "停止 KesiPgsql 服务", status: "pending", message: "等待开始" },
-  { id: "stop-pm2", title: "停止 pm2 服务", status: "pending", message: "等待开始" },
-  { id: "delete-files", title: "删除安装文件", status: "pending", message: "等待开始" },
-  { id: "delete-pm2-data", title: "清理 PM2 数据", status: "pending", message: "等待开始" },
-  { id: "delete-state", title: "删除安装配置", status: "pending", message: "等待开始" },
 ];
 
 function errMsg(e: unknown): string {
@@ -111,15 +100,12 @@ function App() {
     void boot();
   }, [boot]);
 
-  // 订阅安装/卸载进度事件
+  // 订阅安装进度事件
   useEffect(() => {
     const off = Events.On("install:progress", (e: { data: InstallProgress }) => {
       const p = e.data;
       setPhase((prev) => {
         if (prev.kind === "guide") {
-          return { ...prev, steps: p.steps ?? prev.steps, percent: p.percent, message: p.message };
-        }
-        if (prev.kind === "uninstall-guide") {
           return { ...prev, steps: p.steps ?? prev.steps, percent: p.percent, message: p.message };
         }
         return prev;
@@ -192,38 +178,15 @@ function App() {
     }
   }, [boot, installPath, installConfig?.defaultInstallPath]);
 
-  // 进入卸载引导
-  const goToUninstall = useCallback(() => {
-    setPhase({
-      kind: "uninstall-guide",
-      uninstalling: false,
-      steps: defaultUninstallSteps,
-      percent: 0,
-      message: "准备卸载",
-    });
-  }, []);
-
-  // 执行卸载
-  const startUninstall = useCallback(async () => {
-    setPhase((prev) =>
-      prev.kind === "uninstall-guide" ? { ...prev, uninstalling: true } : prev
-    );
+  // 卸载：直接启动独立卸载程序（卸载流程以其自身界面为准，不再进入应用内
+  // 卸载引导）；后端读取注册表启动 Uninstall.exe 后退出启动器。
+  const uninstall = useCallback(async () => {
     try {
-      const result = await LauncherService.UninstallSystem();
-      setPhase({ kind: "done", result, title: "卸载完成" });
+      await LauncherService.UninstallSystem();
     } catch (e) {
-      setPhase((prev) =>
-        prev.kind === "uninstall-guide"
-          ? {
-              kind: "error",
-              title: "卸载失败",
-              message: errMsg(e),
-              retry: () => setPhase({ ...prev, uninstalling: false }),
-            }
-          : { kind: "error", title: "卸载失败", message: errMsg(e), retry: () => void boot() }
-      );
+      await Dialogs.Error({ Title: "卸载失败", Message: errMsg(e) });
     }
-  }, [boot]);
+  }, []);
 
   // 打开系统：后端打开系统窗口（顶层加载系统页面，应用内展示，不跳出浏览器），
   // 启动器窗口随之隐藏，通过系统菜单栏托盘可随时返回。
@@ -388,7 +351,7 @@ function App() {
             onEnter={enterSystem}
             onOpenOps={openOps}
             onToggleService={toggleService}
-            onUninstall={goToUninstall}
+            onUninstall={() => void uninstall()}
             onHideToTray={() => setCloseConfirm(true)}
           />
         )}
@@ -403,18 +366,6 @@ function App() {
             disableSelectPath={installConfig?.disableSelectInstallPath ?? false}
             onSelectPath={() => void selectInstallPath()}
             onStart={() => void startInstall()}
-            onQuit={quit}
-          />
-        )}
-
-        {phase.kind === "uninstall-guide" && info && (
-          <UninstallGuideView
-            info={info}
-            steps={phase.steps}
-            percent={phase.percent}
-            message={phase.message}
-            uninstalling={phase.uninstalling}
-            onConfirm={() => void startUninstall()}
             onQuit={quit}
           />
         )}

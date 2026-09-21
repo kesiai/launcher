@@ -7,8 +7,10 @@ vars:
   # Docker image for cross-compilation (used when building on non-macOS)
   CROSS_IMAGE: wails-cross
 
+  GOOS: 'darwin'
+
   # Multi-binary: inherit defaults from common Taskfile so callers can override.
-  BINARY: 'darwin_lite_offline'
+  BINARY: 'darwin'
   APP_NAME: 'kesi_darwin_arm64'
   FRONTEND: '{{.FRONTEND | default "install"}}'
   FRONTEND_DIR: '{{.FRONTEND_DIR | default (printf "internal/%s/assets" .FRONTEND)}}'
@@ -20,7 +22,7 @@ tasks:
     cmds:
       - task: '{{if eq OS "darwin"}}build:native{{else}}build:docker{{end}}'
         vars:
-          ARCH: '{{.ARCH}}'
+          GOOS: '{{.GOOS}}'
           DEV: '{{.DEV}}'
           OUTPUT: '{{.OUTPUT}}'
           EXTRA_TAGS: '{{.EXTRA_TAGS}}'
@@ -61,7 +63,7 @@ tasks:
     env:
       GOOS: darwin
       CGO_ENABLED: 1
-      GOARCH: '{{.ARCH | default ARCH}}'
+      GOARCH: '{{.GOOS}}'
       CGO_CFLAGS: "-mmacosx-version-min=12.0"
       CGO_LDFLAGS: "-mmacosx-version-min=12.0"
       MACOSX_DEPLOYMENT_TARGET: "12.0"
@@ -152,14 +154,14 @@ tasks:
   create:app:bundle:
     summary: Creates an `.app` bundle
     cmds:
-      # 全量重建：.app 是纯产物目录，mkdir -p 不清旧文件 —— 曾拷入的 Assets.car
-      # （wails 默认图标资产）残留时，macOS 13+ 优先用它覆盖 icons.icns，
-      # .app 显示成 wails 默认图标。绝不把 Assets.car 拷进来（见 generate:icons 注释）。
+      - cmd: 'rm -rf Assets/lite/darwin-{{.GOARCH}}/data'
+      - cmd: './build/build.sh lite {{.GOOS}} {{.GOARCH}}'
+      - cmd: "sed -i 's/DBType: postgres # postgres/DBType: sqlite3 # postgres/' Assets/lite/darwin-{{.GOARCH}}/lib/service/kesi/configs/config.yaml"
       - rm -rf "{{.BIN_DIR}}/{{.APP_NAME}}.app"
       - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
       - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
       - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
-      - cp -R Assets/darwin-{{.GOARCH}}/* "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
+      - cp -R Assets/lite/darwin-{{.GOARCH}}/* "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
       - cp "{{.BIN_DIR}}/{{.OUTPUT_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS/kesi_darwin_binary"
       - cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents"
       - chmod -R 755 "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
