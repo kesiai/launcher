@@ -284,6 +284,11 @@ func (s *LauncherService) QuitApp() error {
 // darwin 便携模式：平台服务随启动器进程存活，先停止服务再退出
 // （停止失败仅告警、不阻断退出；OnShutdown 里的停止兜底会跳过已停服务）；
 // 其它平台服务独立于启动器运行，直接退出，平台不受影响。
+//
+// darwin 前端确认后不直接等待本方法（退出会同步销毁 webview，销毁后
+// 调用的 Promise 无法 resolve），而是先 await StopServices() 等服务停止
+// 完成（确认组件显示"退出中"），再调用本方法 —— 此处的停止通常已是
+// 幂等跳过，仅作兜底。
 func (s *LauncherService) QuitFromTray() error {
 	if runtime.GOOS == "darwin" {
 		if err := s.StopServices(); err != nil {

@@ -239,7 +239,7 @@ function App() {
   }, []);
 
   // 托盘"退出"确认：托盘菜单触发（Go 侧已显示启动器窗口），弹出 web 确认组件；
-  // 确认后调用 QuitFromTray —— darwin 先停止平台服务再退出，其它平台直接退出。
+  // 确认后的执行流程见 confirmQuit（darwin 先等平台服务停止，其它平台直接退出）。
   const [quitConfirm, setQuitConfirm] = useState(false);
   useEffect(() => {
     const off = Events.On("launcher:quit-confirm", () => setQuitConfirm(true));
@@ -249,14 +249,38 @@ function App() {
   // 退出说明随平台不同：darwin 便携模式平台服务随启动器退出而停止；
   // 其它平台服务独立运行不受影响。platform-mac 类由 main.tsx 按 UA 标记
   // （同时用于 CSS 顶部让位），渲染时类已就位。
-  const quitNotice = document.documentElement.classList.contains("platform-mac")
+  const isMacPlatform = document.documentElement.classList.contains("platform-mac");
+  const quitNotice = isMacPlatform
     ? "退出后平台服务将停止工作, 平台无法使用"
     : "退出后平台继续运行, 平台可正常使用";
 
-  const confirmQuit = useCallback(() => {
+  // 托盘退出确认后的执行状态：darwin 确认后要先等平台服务停止完成
+  // （可能耗时数十秒），期间确认组件保持打开（按钮禁用、确认键转"退出中"）。
+  const [quitting, setQuitting] = useState(false);
+
+  const confirmQuit = useCallback(async () => {
+    if (quitting) return;
+    // 其它平台服务独立于启动器运行，确认后直接退出。
+    if (!isMacPlatform) {
+      setQuitConfirm(false);
+      void LauncherService.QuitFromTray().catch(console.error);
+      return;
+    }
+    // darwin：平台服务随启动器退出而停止，且 QuitApp 会同步销毁 webview
+    //（单个 QuitFromTray 调用的 Promise 无法在销毁后 resolve），故拆两步：
+    // 先等 StopServices 停止完成（QuitFromTray 内部的停止幂等、会跳过
+    // 已停服务），完成后才关闭确认组件并退出应用（安装完成窗口随应用关闭）。
+    // 停止失败不阻断退出（与 QuitFromTray 语义一致，OnShutdown 兜底）。
+    setQuitting(true);
+    try {
+      await LauncherService.StopServices();
+    } catch (e) {
+      console.error("退出前停止平台服务失败:", e);
+    }
+    setQuitting(false);
     setQuitConfirm(false);
     void LauncherService.QuitFromTray().catch(console.error);
-  }, []);
+  }, [quitting, isMacPlatform]);
 
   // 确认关闭 → 隐藏到系统托盘（应用与平台服务保持运行）
   const confirmClose = useCallback(() => {
@@ -420,10 +444,18 @@ function App() {
               <h3 className="modal-title">确认要退出 Kesi 控制面板?</h3>
               <p className="modal-message">{quitNotice}</p>
               <div className="modal-actions">
-                <button className="btn btn-primary" onClick={confirmQuit}>
-                  确认
+                {/* 停止服务期间保持组件打开：按钮禁用，确认键转"退出中"（spinner 尺寸与安装按钮一致） */}
+                <button className="btn btn-primary" onClick={confirmQuit} disabled={quitting}>
+                  {quitting ? (
+                    <>
+                      <span className="spinner" style={{ width: 13, height: 13 }} />
+                      退出中
+                    </>
+                  ) : (
+                    "确认"
+                  )}
                 </button>
-                <button className="btn btn-ghost" onClick={() => setQuitConfirm(false)}>
+                <button className="btn btn-ghost" onClick={() => setQuitConfirm(false)} disabled={quitting}>
                   取消
                 </button>
               </div>
