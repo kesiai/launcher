@@ -36,6 +36,14 @@ export function QuitApp(): $CancellablePromise<void> {
 }
 
 /**
+ * SetLocale 设置界面语言（前端启动时与手动切换「中 / EN」时调用）。
+ * 设置后广播 "locale:changed" 事件：cmd main 在 Go 侧订阅并重建窗口标题。
+ */
+export function SetLocale(locale: string): $CancellablePromise<void> {
+    return $Call.ByName("kesi/launcher/internal/uninstall.LauncherService.SetLocale", locale);
+}
+
+/**
  * UninstallSystem 执行系统卸载。
  * 
  * 进度事件契约：通过 "uninstall:progress" 事件推送 UninstallProgress。

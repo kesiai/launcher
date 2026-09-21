@@ -3,6 +3,7 @@ package linux_arm64
 import (
 	"context"
 	"fmt"
+	"kesi/launcher/pkg/i18n"
 	"kesi/launcher/pkg/task"
 	"kesi/launcher/pkg/utils"
 	"math/rand"
@@ -155,7 +156,7 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 
 	// 步骤 1: 替换配置文件
 	LogInstall("步骤 1: 替换配置文件中的凭证")
-	progress.OnProgress(ctx, step, "已生成凭证", 0.10)
+	progress.OnProgress(ctx, step, i18n.T("sub.gen-credentials"), 0.10)
 
 	err := replaceConfigFiles(libDir, creds)
 	if err != nil {
@@ -164,7 +165,7 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 	}
 	LogInstall("配置文件更新完成")
 
-	progress.OnProgress(ctx, step, "已生成配置", 0.25)
+	progress.OnProgress(ctx, step, i18n.T("sub.gen-config"), 0.25)
 
 	// 步骤 2: 初始化时序数据库
 	LogInstall("步骤 3: 初始化数据库")
@@ -176,13 +177,13 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 	}
 	LogInstall("InfluxDB 初始化完成")
 
-	progress.OnProgress(ctx, step, "创建用户", 0.50)
+	progress.OnProgress(ctx, step, i18n.T("sub.create-user"), 0.50)
 
 	if err := createUser("kesi"); err != nil {
 		return creds, err
 	}
 
-	progress.OnProgress(ctx, step, "初始化平台数据库", 0.60)
+	progress.OnProgress(ctx, step, i18n.T("sub.init-platform-db"), 0.60)
 
 	// 步骤 3: 初始化 postgres 数据库
 	err = initPostgreSQL(ctx, step, libDir, dataDir, creds.Password, progress)
@@ -192,13 +193,13 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 	}
 	LogInstall("PostgreSQL 初始化完成")
 
-	progress.OnProgress(ctx, step, "安装 Supervisor 服务", 0.70)
+	progress.OnProgress(ctx, step, i18n.T("sub.install-supervisor"), 0.70)
 
 	if err := createSystemService(filepath.Join(installPath, "supervisor.service")); err != nil {
 		return creds, err
 	}
 
-	progress.OnProgress(ctx, step, "安装 Supervisor 服务", 0.80)
+	progress.OnProgress(ctx, step, i18n.T("sub.install-supervisor"), 0.80)
 
 	if err := createSystemService(filepath.Join(installPath, "kesi.service")); err != nil {
 		return creds, err
@@ -207,7 +208,7 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 	// 步骤 6: 保存凭证到文件
 	LogInstall("步骤 6: 保存凭证到文件")
 
-	progress.OnProgress(ctx, step, "保存凭证信息", 0.90)
+	progress.OnProgress(ctx, step, i18n.T("sub.save-credentials"), 0.90)
 
 	err = saveCredentials(installPath, creds)
 	if err != nil {
@@ -377,7 +378,7 @@ func initInfluxDB(ctx context.Context, step task.Step, libDir, dataDir, password
 		LogInstall("InfluxDB 配置文件路径已更新")
 	}
 
-	progress.OnProgress(ctx, step, "初始化时序数据库", 0.30)
+	progress.OnProgress(ctx, step, i18n.T("sub.init-tsdb"), 0.30)
 
 	// 启动 InfluxDB
 	LogInstall("启动 InfluxDB 服务")
@@ -393,7 +394,7 @@ func initInfluxDB(ctx context.Context, step task.Step, libDir, dataDir, password
 	LogInstall("等待 InfluxDB 就绪...")
 	time.Sleep(8 * time.Second)
 
-	progress.OnProgress(ctx, step, "初始化时序数据库", 0.35)
+	progress.OnProgress(ctx, step, i18n.T("sub.init-tsdb"), 0.35)
 
 	// 创建管理员用户
 	if fileExists(influxExe) {
@@ -447,7 +448,7 @@ func initPostgreSQL(ctx context.Context, step task.Step, libDir, dataDir, passwo
 		return nil
 	}
 
-	progress.OnProgress(ctx, step, "初始化平台数据库", 0.45)
+	progress.OnProgress(ctx, step, i18n.T("sub.init-platform-db"), 0.45)
 
 	// 创建密码文件
 	pwFile := filepath.Join(os.TempDir(), "pg_pwfile.txt")
@@ -466,7 +467,7 @@ func initPostgreSQL(ctx context.Context, step task.Step, libDir, dataDir, passwo
 	}
 	LogInstall("PostgreSQL 数据目录初始化成功")
 
-	progress.OnProgress(ctx, step, "初始化平台数据库", 0.50)
+	progress.OnProgress(ctx, step, i18n.T("sub.init-platform-db"), 0.50)
 
 	return nil
 }

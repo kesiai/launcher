@@ -10,6 +10,7 @@ import {
 } from "../bindings/kesi/launcher/internal/install";
 import { PowerIcon, RefreshIcon, RocketIcon, ExternalLinkIcon } from "./icons";
 import { MonitorIcon, MoonIcon, SunIcon } from "./icons";
+import { getLang, setLang, t, type Lang } from "./i18n";
 import { getThemeMode, setThemeMode, type ThemeMode } from "./theme";
 import InstalledView from "./views/InstalledView";
 import InstallGuideView from "./views/InstallGuideView";
@@ -24,16 +25,16 @@ type Phase =
   | { kind: "error"; title: string; message: string; retry: () => void };
 
 const defaultSteps: InstallStepStatus[] = [
-  { id: "env-check", title: "环境检查", status: "pending", message: "等待开始" },
-  { id: "prepare", title: "准备安装", status: "pending", message: "等待开始" },
-  { id: "deploy", title: "解压文件", status: "pending", message: "等待开始" },
-  { id: "init", title: "初始化服务", status: "pending", message: "等待开始" },
+  { id: "env-check", title: t("step.envCheck"), status: "pending", message: t("step.pending") },
+  { id: "prepare", title: t("step.prepare"), status: "pending", message: t("step.pending") },
+  { id: "deploy", title: t("step.deploy"), status: "pending", message: t("step.pending") },
+  { id: "init", title: t("step.init"), status: "pending", message: t("step.pending") },
 ];
 
 function errMsg(e: unknown): string {
   if (e instanceof Error) return e.message;
   if (typeof e === "string") return e;
-  return "发生未知错误";
+  return t("app.errUnknown");
 }
 
 function App() {
@@ -48,6 +49,25 @@ function App() {
     setThemeMode(mode);
     setThemeModeState(mode);
   }, []);
+
+  // 语言：中文 / 英文，默认跟随系统，选择持久化到 localStorage（kesi.lang），
+  // 由 src/i18n.ts 维护模块态 + 本 state 镜像触发重渲染；切换同时调 SetLocale
+  // 同步后端下发文案与原生界面（窗口标题 / 托盘菜单）。
+  const [lang, setLangState] = useState<Lang>(() => getLang());
+  const changeLang = useCallback((next: Lang) => {
+    setLang(next);
+    setLangState(next);
+    void LauncherService.SetLocale(next)
+      .then(() => LauncherService.GetSteps())
+      .then((steps) => {
+        // 重新拉取步骤列表（启动时加载的标题还是旧语言）。仅安装未开始时
+        // 更新：安装中的步骤状态/进度由事件流维护，等下个事件自然跟随新语言。
+        setPhase((prev) =>
+          prev.kind === "guide" && !prev.installing && steps ? { ...prev, steps } : prev
+        );
+      })
+      .catch(console.error);
+  }, []);
   // 安装配置：默认安装路径 + 是否允许手动选择安装路径（由后端 GetConfig 下发）。
   const [installConfig, setInstallConfig] = useState<InstallConfig | null>(null);
 
@@ -60,6 +80,13 @@ function App() {
   // 启动检查：安装状态 + 系统信息 + 安装步骤 + 安装配置。
   const boot = useCallback(async () => {
     setPhase({ kind: "loading" });
+    // 先同步语言再发其它请求：后端下发的文案（步骤标题/进度/状态消息）
+    // 由 Go 侧 pkg/i18n 按当前语言输出。失败不阻断（后端保持默认中文）。
+    try {
+      await LauncherService.SetLocale(getLang());
+    } catch {
+      // 忽略：仅影响后端文案语言
+    }
     try {
       const [status, sysInfo, steps, config] = await Promise.all([
         LauncherService.CheckInstallation(),
@@ -88,7 +115,7 @@ function App() {
     } catch (e) {
       setPhase({
         kind: "error",
-        title: "检查失败",
+        title: t("app.checkFailed"),
         message: errMsg(e),
         retry: () => void boot(),
       });
@@ -119,7 +146,7 @@ function App() {
     if (installConfig?.disableSelectInstallPath) return;
     try {
       const result = await Dialogs.OpenFile({
-        Title: "选择安装路径",
+        Title: t("app.selectInstallPath"),
         CanChooseDirectories: true,
         CanChooseFiles: false,
         CanCreateDirectories: true,
@@ -145,8 +172,8 @@ function App() {
     const finalPath = installPath || installConfig?.defaultInstallPath || "C:\\kesi";
     if (finalPath.includes(" ")) {
       await Dialogs.Error({
-        Title: "路径错误",
-        Message: "安装路径不能包含空格，请重新选择。",
+        Title: t("app.pathError"),
+        Message: t("app.pathNoSpaces"),
       });
       return;
     }
@@ -169,11 +196,11 @@ function App() {
         prev.kind === "guide"
           ? {
               kind: "error",
-              title: "安装失败",
+              title: t("app.installFailed"),
               message: errMsg(e),
               retry: () => setPhase({ ...prev, installing: false }),
             }
-          : { kind: "error", title: "安装失败", message: errMsg(e), retry: () => void boot() }
+          : { kind: "error", title: t("app.installFailed"), message: errMsg(e), retry: () => void boot() }
       );
     }
   }, [boot, installPath, installConfig?.defaultInstallPath]);
@@ -184,7 +211,7 @@ function App() {
     try {
       await LauncherService.UninstallSystem();
     } catch (e) {
-      await Dialogs.Error({ Title: "卸载失败", Message: errMsg(e) });
+      await Dialogs.Error({ Title: t("app.uninstallFailed"), Message: errMsg(e) });
     }
   }, []);
 
@@ -213,7 +240,7 @@ function App() {
     if (serviceBusy) return;
     const stopping = serviceRunning;
     setServiceBusy(true);
-    setServiceHint(stopping ? "正在停止服务，可能需要数分钟…" : "正在启动服务，请稍候…");
+    setServiceHint(stopping ? t("svc.stopping") : t("svc.starting"));
     try {
       if (stopping) {
         await LauncherService.StopServices();
@@ -221,9 +248,9 @@ function App() {
         await LauncherService.StartServices();
       }
       await refreshServiceState();
-      setServiceHint(stopping ? "服务已停止" : "服务已启动");
+      setServiceHint(stopping ? t("svc.stopped") : t("svc.started"));
     } catch (e) {
-      setServiceHint(`操作失败: ${errMsg(e)}`);
+      setServiceHint(t("svc.failed", { message: errMsg(e) }));
       // 失败时也刷新一次，按钮文案以真实运行状态为准
       void refreshServiceState().catch(console.error);
     } finally {
@@ -250,9 +277,7 @@ function App() {
   // 其它平台服务独立运行不受影响。platform-mac 类由 main.tsx 按 UA 标记
   // （同时用于 CSS 顶部让位），渲染时类已就位。
   const isMacPlatform = document.documentElement.classList.contains("platform-mac");
-  const quitNotice = isMacPlatform
-    ? "退出后平台服务将停止工作, 平台无法使用"
-    : "退出后平台继续运行, 平台可正常使用";
+  const quitNotice = isMacPlatform ? t("app.quitNoticeMac") : t("app.quitNoticeOther");
 
   // 托盘退出确认后的执行状态：darwin 确认后要先等平台服务停止完成
   // （可能耗时数十秒），期间确认组件保持打开（按钮禁用、确认键转"退出中"）。
@@ -302,13 +327,13 @@ function App() {
           </span>
           <div className="brand-info">
             <div className="brand-name">KESI</div>
-            <div className="brand-sub">企业级 IoT AI 综合管理平台</div>
+            <div className="brand-sub">{t("app.title")}</div>
           </div>
-          <div className="theme-switch" role="group" aria-label="界面主题">
+          <div className="theme-switch" role="group" aria-label={t("theme.groupAria")}>
             <button
               type="button"
-              title="跟随系统"
-              aria-label="主题：跟随系统"
+              title={t("theme.system")}
+              aria-label={t("theme.systemAria")}
               className={themeMode === "system" ? "active" : ""}
               onClick={() => changeTheme("system")}
             >
@@ -316,8 +341,8 @@ function App() {
             </button>
             <button
               type="button"
-              title="亮色主题"
-              aria-label="主题：亮色"
+              title={t("theme.light")}
+              aria-label={t("theme.lightAria")}
               className={themeMode === "light" ? "active" : ""}
               onClick={() => changeTheme("light")}
             >
@@ -325,12 +350,31 @@ function App() {
             </button>
             <button
               type="button"
-              title="暗色主题"
-              aria-label="主题：暗色"
+              title={t("theme.dark")}
+              aria-label={t("theme.darkAria")}
               className={themeMode === "dark" ? "active" : ""}
               onClick={() => changeTheme("dark")}
             >
               <MoonIcon size={14} />
+            </button>
+          </div>
+          {/* 语言切换：与主题切换并排（中文 / EN），切换即时生效并持久化 */}
+          <div className="lang-switch" role="group" aria-label={t("lang.groupAria")}>
+            <button
+              type="button"
+              aria-label={t("lang.groupAria")}
+              className={lang === "zh" ? "active" : ""}
+              onClick={() => changeLang("zh")}
+            >
+              {t("lang.zh")}
+            </button>
+            <button
+              type="button"
+              aria-label={t("lang.groupAria")}
+              className={lang === "en" ? "active" : ""}
+              onClick={() => changeLang("en")}
+            >
+              {t("lang.en")}
             </button>
           </div>
         </div>
@@ -340,7 +384,7 @@ function App() {
           <div className="status-row">
             <span className="badge ok">
               <span className="dot" />
-              已安装 {info.version}
+              {t("app.installedBadge", { version: info.version })}
             </span>
           </div>
         )}
@@ -348,7 +392,7 @@ function App() {
           <div className="status-row">
             <span className="badge warn">
               <span className="dot" />
-              未安装
+              {t("app.notInstalled")}
             </span>
           </div>
         )}
@@ -360,7 +404,7 @@ function App() {
             </span>
             <div className="splash-text">
               <span className="spinner" />
-              正在检查系统安装状态…
+              {t("app.loading")}
             </div>
           </div>
         )}
@@ -398,12 +442,12 @@ function App() {
           <ResultView
             tone="success"
             title={phase.title}
-            sub={phase.result.message || "操作完成"}
+            sub={phase.result.message || t("app.doneFallback")}
             version={phase.result.version}
             info={info}
             actions={[
-              { label: "打开系统", icon: <ExternalLinkIcon size={15} />, onClick: enterSystem, primary: true },
-              { label: "退出", icon: <PowerIcon size={15} />, onClick: quit },
+              { label: t("action.openSystem"), icon: <ExternalLinkIcon size={15} />, onClick: enterSystem, primary: true },
+              { label: t("action.quit"), icon: <PowerIcon size={15} />, onClick: quit },
             ]}
           />
         )}
@@ -415,8 +459,8 @@ function App() {
             sub={phase.message}
             info={info}
             actions={[
-              { label: "重试", icon: <RefreshIcon size={15} />, onClick: phase.retry, primary: true },
-              { label: "退出", icon: <PowerIcon size={15} />, onClick: quit },
+              { label: t("action.retry"), icon: <RefreshIcon size={15} />, onClick: phase.retry, primary: true },
+              { label: t("action.quit"), icon: <PowerIcon size={15} />, onClick: quit },
             ]}
           />
         )}
@@ -424,14 +468,14 @@ function App() {
         {closeConfirm && (
           <div className="modal-overlay">
             <div className="modal-card" role="dialog" aria-modal="true">
-              <h3 className="modal-title">隐藏到托盘</h3>
-              <p className="modal-message">退出后将最小化到系统托盘, 不会停止平台服务</p>
+              <h3 className="modal-title">{t("modal.hideTitle")}</h3>
+              <p className="modal-message">{t("modal.hideMessage")}</p>
               <div className="modal-actions">
                 <button className="btn btn-primary" onClick={confirmClose}>
-                  确认
+                  {t("action.confirm")}
                 </button>
                 <button className="btn btn-ghost" onClick={() => setCloseConfirm(false)}>
-                  取消
+                  {t("action.cancel")}
                 </button>
               </div>
             </div>
@@ -441,7 +485,7 @@ function App() {
         {quitConfirm && (
           <div className="modal-overlay">
             <div className="modal-card" role="dialog" aria-modal="true">
-              <h3 className="modal-title">确认要退出 Kesi 控制面板?</h3>
+              <h3 className="modal-title">{t("modal.quitTitle")}</h3>
               <p className="modal-message">{quitNotice}</p>
               <div className="modal-actions">
                 {/* 停止服务期间保持组件打开：按钮禁用，确认键转"退出中"（spinner 尺寸与安装按钮一致） */}
@@ -449,14 +493,14 @@ function App() {
                   {quitting ? (
                     <>
                       <span className="spinner" style={{ width: 13, height: 13 }} />
-                      退出中
+                      {t("modal.quitting")}
                     </>
                   ) : (
-                    "确认"
+                    t("action.confirm")
                   )}
                 </button>
                 <button className="btn btn-ghost" onClick={() => setQuitConfirm(false)} disabled={quitting}>
-                  取消
+                  {t("action.cancel")}
                 </button>
               </div>
             </div>

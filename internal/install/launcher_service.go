@@ -2,8 +2,10 @@ package install
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"kesi/launcher/pkg/config"
+	"kesi/launcher/pkg/i18n"
 	"kesi/launcher/pkg/task"
 	"log/slog"
 	"runtime"
@@ -31,9 +33,11 @@ func NewLauncherService(svc InstallService) *LauncherService {
 	var steps []InstallStepStatus
 	for _, step := range svc.GetSteps(context.Background()) {
 		steps = append(steps, InstallStepStatus{
-			ID:      step.ID,
-			Title:   step.Title,
-			Status:  StepStatusPending,
+			ID:     step.ID,
+			Title:  step.Title,
+			Status: StepStatusPending,
+			// 占位中文：构造发生在前端 SetLocale 之前，展示时由
+			// displaySteps 按 pending 状态重译（见 displaySteps）。
 			Message: "等待开始",
 		})
 	}
@@ -43,6 +47,31 @@ func NewLauncherService(svc InstallService) *LauncherService {
 	}
 }
 
+// SetLocale 设置界面语言（前端启动时与手动切换时调用）。
+// 设置后广播 "locale:changed" 事件：cmd mains 在 Go 侧订阅并重建
+// 窗口标题与托盘菜单（它们在 SetLocale 之前已按默认中文创建）。
+func (s *LauncherService) SetLocale(locale string) error {
+	i18n.SetLang(locale)
+	application.Get().Event.Emit("locale:changed", locale)
+	return nil
+}
+
+// displaySteps 返回面向前端的步骤状态副本：标题按稳定步骤 ID 翻译
+// （未命中回退平台原始标题）；pending 的 Message 在读取时重译 ——
+// 执行期消息由 setStep 以当前语言写入（执行必然发生在前端启动
+// await SetLocale 之后），无需重译。
+func (s *LauncherService) displaySteps() []InstallStepStatus {
+	steps := make([]InstallStepStatus, len(s.steps))
+	copy(steps, s.steps)
+	for i := range steps {
+		steps[i].Title = i18n.StepTitle(steps[i].ID, steps[i].Title)
+		if steps[i].Status == StepStatusPending {
+			steps[i].Message = i18n.T("msg.pending")
+		}
+	}
+	return steps
+}
+
 // GetConfig 获取当前系统的安装配置
 func (s *LauncherService) GetConfig() InstallConfig {
 	return s.svc.GetConfig()
@@ -50,7 +79,7 @@ func (s *LauncherService) GetConfig() InstallConfig {
 
 // GetSteps 获取当前系统的安装步骤列表
 func (s *LauncherService) GetSteps() ([]InstallStepStatus, error) {
-	return s.steps, nil
+	return s.displaySteps(), nil
 }
 
 // stepIndex 返回步骤在列表中的下标，找不到时返回 0
@@ -70,7 +99,7 @@ func (s *LauncherService) stepIndex(id string) int {
 func (s *LauncherService) CheckInstallation() (InstallationStatus, error) {
 	state, err := s.svc.CheckInstallation(context.Background())
 	if err != nil {
-		return InstallationStatus{}, fmt.Errorf("读取安装状态失败: %w", err)
+		return InstallationStatus{}, errors.New(i18n.Tf("err.common.read-state", err))
 	}
 
 	status := InstallationStatus{
@@ -80,9 +109,9 @@ func (s *LauncherService) CheckInstallation() (InstallationStatus, error) {
 		CheckedAt:   time.Now().Format(time.RFC3339),
 	}
 	if state.Installed {
-		status.Message = "检测到系统已安装，正在进入系统…"
+		status.Message = i18n.T("msg.check-installed")
 	} else {
-		status.Message = "检测到系统尚未安装，请根据引导完成安装。"
+		status.Message = i18n.T("msg.check-not-installed")
 	}
 
 	// 已安装且平台支持服务控制时，填充服务运行状态（所有服务都在运行才为 true）。
@@ -122,7 +151,7 @@ func (s *LauncherService) InstallSystem(installPath string) (InstallResult, erro
 			Percent: percent,
 			Current: current,
 			Message: message,
-			Steps:   s.steps,
+			Steps:   s.displaySteps(),
 		})
 	}
 	setStep := func(id, status, message string) {
@@ -148,22 +177,23 @@ func (s *LauncherService) InstallSystem(installPath string) (InstallResult, erro
 	executor.OnNextStep(func(step task.Step) {
 		slog.Info(fmt.Sprintf("安装平台: 执行安装步骤 '%s'", step.Title()))
 		start, _ := stepRange(s.stepIndex(step.Name()))
-		setStep(step.Name(), StepStatusRunning, step.Title())
-		emit(max(start, 1), step.Name(), fmt.Sprintf("正在执行 %s", step.Title()))
+		title := i18n.StepTitle(step.Name(), step.Title())
+		setStep(step.Name(), StepStatusRunning, title)
+		emit(max(start, 1), step.Name(), i18n.Tf("msg.executing", title))
 	})
 	executor.OnStepComplete(func(step task.Step, err error) {
 		idx := s.stepIndex(step.Name())
 		if err != nil {
 			slog.Info(fmt.Sprintf("安装平台: 执行安装步骤 '%s' 失败, %+v", step.Title(), err))
-			setStep(step.Name(), StepStatusError, fmt.Sprintf("执行失败: %v", err))
+			setStep(step.Name(), StepStatusError, i18n.Tf("msg.step-failed", err))
 			_, end := stepRange(idx)
 			emit(end, step.Name(), s.steps[idx].Message)
 			return
 		}
 		slog.Info(fmt.Sprintf("安装平台: 已完成安装步骤 '%s'", step.Title()))
-		setStep(step.Name(), StepStatusDone, "已完成")
+		setStep(step.Name(), StepStatusDone, i18n.T("msg.done"))
 		_, end := stepRange(idx)
-		emit(end, step.Name(), "已完成")
+		emit(end, step.Name(), i18n.T("msg.done"))
 	})
 
 	err := executor.Start(context.Background(), task.ProgressFn(func(ctx context.Context, step task.Step, subStep string, progress float64) {
@@ -172,9 +202,9 @@ func (s *LauncherService) InstallSystem(installPath string) (InstallResult, erro
 		start, end := stepRange(idx)
 		percent := start + int(progress*float64(end-start))
 		if subStep != "" {
-			setStep(step.Name(), StepStatusRunning, fmt.Sprintf("%s %d%%", subStep, int(progress*100)))
+			setStep(step.Name(), StepStatusRunning, i18n.Tf("msg.step-progress", subStep, int(progress*100)))
 		} else {
-			setStep(step.Name(), StepStatusRunning, fmt.Sprintf("%s %d%%", step.Title(), int(progress*100)))
+			setStep(step.Name(), StepStatusRunning, i18n.Tf("msg.step-progress", i18n.StepTitle(step.Name(), step.Title()), int(progress*100)))
 		}
 		emit(percent, step.Name(), s.steps[idx].Message)
 	}))
@@ -182,12 +212,12 @@ func (s *LauncherService) InstallSystem(installPath string) (InstallResult, erro
 		return InstallResult{}, err
 	}
 
-	emit(100, "init", "安装完成")
+	emit(100, "init", i18n.T("msg.install-complete"))
 
 	return InstallResult{
 		Success: true,
 		Version: config.SystemVersion,
-		Message: fmt.Sprintf("系统已安装到 %s\n凭证已保存到: %s\\credentials.txt\n卸载程序: %s\\uninstall.exe", installPath, installPath, installPath),
+		Message: i18n.Tf("msg.install-result", installPath, installPath, installPath),
 	}, nil
 }
 
@@ -205,10 +235,10 @@ func (s *LauncherService) serviceController() ServiceController {
 func (s *LauncherService) StartServices() error {
 	controller := s.serviceController()
 	if controller == nil {
-		return fmt.Errorf("当前平台暂不支持服务启停")
+		return errors.New(i18n.T("err.common.service-ops-unsupported"))
 	}
 	if !s.serviceMu.TryLock() {
-		return fmt.Errorf("服务启停操作正在进行中，请稍后再试")
+		return errors.New(i18n.T("err.common.service-ops-busy"))
 	}
 	defer s.serviceMu.Unlock()
 	return controller.StartServices(context.Background())
@@ -220,10 +250,10 @@ func (s *LauncherService) StartServices() error {
 func (s *LauncherService) StopServices() error {
 	controller := s.serviceController()
 	if controller == nil {
-		return fmt.Errorf("当前平台暂不支持服务启停")
+		return errors.New(i18n.T("err.common.service-ops-unsupported"))
 	}
 	if !s.serviceMu.TryLock() {
-		return fmt.Errorf("服务启停操作正在进行中，请稍后再试")
+		return errors.New(i18n.T("err.common.service-ops-busy"))
 	}
 	defer s.serviceMu.Unlock()
 	return controller.StopServices(context.Background())

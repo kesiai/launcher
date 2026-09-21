@@ -8,6 +8,7 @@ import (
 	"io"
 	"kesi/launcher/internal/install"
 	"kesi/launcher/pkg/config"
+	"kesi/launcher/pkg/i18n"
 	"kesi/launcher/pkg/task"
 	"kesi/launcher/pkg/utils"
 	"log/slog"
@@ -39,33 +40,33 @@ func (e *envCheckStep) Execute(ctx context.Context, progress task.Progress) erro
 	if _, err := os.Stat(configs.Path); err == nil {
 		entries, err := os.ReadDir(configs.Path)
 		if err != nil {
-			return fmt.Errorf("检查安装目录失败, %+v", err)
+			return fmt.Errorf("%s", i18n.Tf("err.common.dir-stat-failed", err))
 		} else if len(entries) > 0 {
-			return fmt.Errorf("安装目录不是空目录, 无法安装")
+			return fmt.Errorf("%s", i18n.T("err.common.dir-not-empty"))
 		}
 	} else if os.IsNotExist(err) {
 		if err := os.MkdirAll(configs.Path, 0755); err != nil {
-			return fmt.Errorf("安装目录不存在, 创建目录失败, %+v", err)
+			return fmt.Errorf("%s", i18n.Tf("err.common.dir-create-failed", err))
 		}
 	}
 
-	progress.OnProgress(ctx, e, "端口检测", 0.2)
+	progress.OnProgress(ctx, e, i18n.T("sub.port-check"), 0.2)
 
 	// 端口检查: 3030, 13030, 5432, 6379, 1883, 9224, 8086
 	ports := []uint16{3030, 13030, 5432, 6379, 1883, 9224, 8086}
 	portPercent := 0.8 / float64(len(ports))
 	for i, port := range ports {
 		if v, err := utils.CheckIfPortUsed("tcp", port); err != nil {
-			return fmt.Errorf("检测端口 %d 是否被占用失败, %+v", port, err)
+			return fmt.Errorf("%s", i18n.Tf("err.common.port-check-failed", port, err))
 		} else if v {
-			return fmt.Errorf("端口 %d 已经占用", port)
+			return fmt.Errorf("%s", i18n.Tf("err.common.port-in-use", port))
 		}
-		slog.Info(fmt.Sprintf("环境检测: 检测端口 %d 是否可用, 通过", port))
-		progress.OnProgress(ctx, e, "端口检测", 0.2+float64(i+1)*portPercent)
+		slog.Info(fmt.Sprintf("环境检测: 检查端口 %d 是否可用, 通过", port))
+		progress.OnProgress(ctx, e, i18n.T("sub.port-check"), 0.2+float64(i+1)*portPercent)
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	progress.OnProgress(ctx, e, "端口检测", 1)
+	progress.OnProgress(ctx, e, i18n.T("sub.port-check"), 1)
 
 	return nil
 }
@@ -142,18 +143,18 @@ func (r *releaseUninstallerStep) Execute(ctx context.Context, progress task.Prog
 
 	src, err := Uninstall.Open("Uninstall.exe")
 	if err != nil {
-		return fmt.Errorf("读取内嵌卸载程序失败, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.read-uninstaller-failed", err))
 	}
 	defer src.Close()
 
 	target, err := os.OpenFile(filepath.Join(configs.Path, "Uninstall.exe"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0755)
 	if err != nil {
-		return fmt.Errorf("释放卸载程序失败, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.release-uninstaller-failed", err))
 	}
 	defer target.Close()
 
 	if _, err := io.Copy(target, src); err != nil {
-		return fmt.Errorf("释放卸载程序失败, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.release-uninstaller-failed", err))
 	}
 
 	slog.Info("释放卸载程序: 完成")
@@ -194,7 +195,8 @@ func (r *registryStep) Before(ctx context.Context) error {
 func (r *registryStep) Execute(ctx context.Context, progress task.Progress) error {
 	configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
 	registry := utils.RegistryInfo{
-		DisplayName:     config.SystemName,
+		// 控制面板里的程序名随安装界面语言写入（写入发生在安装中，语言已同步）
+		DisplayName:     i18n.T("native.system-name"),
 		DisplayVersion:  config.SystemVersion,
 		DisplayIcon:     filepath.Join(configs.Path, "Uninstall.exe"),
 		SystemType:      "Lite",

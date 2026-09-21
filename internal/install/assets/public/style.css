@@ -493,7 +493,10 @@ html.platform-mac .app {
   color: var(--text-muted);
   line-height: 1.6;
   margin-bottom: 20px;
-  white-space: nowrap;
+  /* 允许自动换行：英文提示较长，nowrap 会横向溢出固定宽度(460px)的弹窗；
+     中文单行文案不受影响 */
+  white-space: normal;
+  word-break: break-word;
 }
 
 .modal-actions {
@@ -910,6 +913,47 @@ html.platform-mac .app {
 }
 
 .theme-switch button.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* ---- 语言切换（主题切换右侧两格分段：中 / EN，文本按钮） ---- */
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 8px;
+  padding: 3px;
+  background: var(--panel-input);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.lang-switch button {
+  appearance: none;
+  border: none;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--text-faint);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease;
+}
+
+.lang-switch button:hover {
+  color: var(--text);
+}
+
+.lang-switch button.active {
   color: var(--accent);
   background: var(--accent-soft);
 }

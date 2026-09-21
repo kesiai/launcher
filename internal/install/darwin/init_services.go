@@ -3,6 +3,7 @@ package darwin
 import (
 	"context"
 	"fmt"
+	"kesi/launcher/pkg/i18n"
 	"kesi/launcher/pkg/task"
 	"kesi/launcher/pkg/utils"
 	"math/rand"
@@ -168,7 +169,7 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 	libDir := filepath.Join(installPath, "lib")
 	dataDir := filepath.Join(installPath, "data")
 
-	progress.OnProgress(ctx, step, "已生成凭证", 0.10)
+	progress.OnProgress(ctx, step, i18n.T("sub.gen-credentials"), 0.10)
 
 	// 步骤 1: 规范化安装包内的非 macOS 残留（必须在占位符替换之前，
 	// 让 {SCRIPT_DIR} 落在已经规范化过的文本上）。
@@ -186,7 +187,7 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 	}
 	LogInstall("配置文件更新完成")
 
-	progress.OnProgress(ctx, step, "已生成配置", 0.25)
+	progress.OnProgress(ctx, step, i18n.T("sub.gen-config"), 0.25)
 
 	// 步骤 3: 初始化时序数据库（临时拉起 influxd 建管理员用户后关停，
 	// 之后由 supervisor 托管）。初始化的大头耗时在这里（等待就绪 + 关停），
@@ -198,7 +199,7 @@ func InitServices(ctx context.Context, step task.Step, installPath string, progr
 	}
 	LogInstall("InfluxDB 初始化完成")
 
-	progress.OnProgress(ctx, step, "保存凭证信息", 0.90)
+	progress.OnProgress(ctx, step, i18n.T("sub.save-credentials"), 0.90)
 
 	// 步骤 4: 保存凭证到文件（"已初始化"的判定依据）
 	LogInstall("步骤 4: 保存凭证到文件")
@@ -494,7 +495,7 @@ func initInfluxDB(ctx context.Context, step task.Step, libDir, dataDir, password
 		LogInstall("InfluxDB 配置文件路径已更新")
 	}
 
-	progress.OnProgress(ctx, step, "初始化时序数据库", 0.30)
+	progress.OnProgress(ctx, step, i18n.T("sub.init-tsdb"), 0.30)
 
 	// 启动 InfluxDB（一次性，用于建管理员用户后即关停，
 	// 之后由 supervisor 托管）
@@ -513,7 +514,7 @@ func initInfluxDB(ctx context.Context, step task.Step, libDir, dataDir, password
 	LogInstall("等待 InfluxDB 就绪...")
 	time.Sleep(8 * time.Second)
 
-	progress.OnProgress(ctx, step, "初始化时序数据库", 0.55)
+	progress.OnProgress(ctx, step, i18n.T("sub.init-tsdb"), 0.55)
 
 	// 创建管理员用户
 	if fileExists(influxExe) {
@@ -538,7 +539,7 @@ func initInfluxDB(ctx context.Context, step task.Step, libDir, dataDir, password
 	killProcess("influxd")
 	time.Sleep(2 * time.Second)
 
-	progress.OnProgress(ctx, step, "初始化时序数据库", 0.80)
+	progress.OnProgress(ctx, step, i18n.T("sub.init-tsdb"), 0.80)
 
 	return nil
 }

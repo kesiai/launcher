@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"kesi/launcher/internal/install"
+	"kesi/launcher/pkg/i18n"
 	"kesi/launcher/pkg/task"
 	"kesi/launcher/pkg/utils"
 	"log/slog"
@@ -69,16 +70,16 @@ func (e *envCheckStep) Execute(ctx context.Context, progress task.Progress) erro
 	portPercent := 0.8 / float64(len(ports))
 	for i, port := range ports {
 		if v, err := utils.CheckIfPortUsed("tcp", port); err != nil {
-			return fmt.Errorf("检测端口 %d 是否被占用失败, %+v", port, err)
+			return fmt.Errorf("%s", i18n.Tf("err.common.port-check-failed", port, err))
 		} else if v {
-			return fmt.Errorf("端口 %d 已经占用", port)
+			return fmt.Errorf("%s", i18n.Tf("err.common.port-in-use", port))
 		}
 		slog.Info(fmt.Sprintf("环境检测: 检测端口 %d 是否可用, 通过", port))
-		progress.OnProgress(ctx, e, "端口检测", 0.2+float64(i+1)*portPercent)
+		progress.OnProgress(ctx, e, i18n.T("sub.port-check"), 0.2+float64(i+1)*portPercent)
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	progress.OnProgress(ctx, e, "端口检测", 1)
+	progress.OnProgress(ctx, e, i18n.T("sub.port-check"), 1)
 	return nil
 }
 
@@ -120,10 +121,10 @@ func (i *initServiceStep) Before(ctx context.Context) error {
 func (i *initServiceStep) Execute(ctx context.Context, progress task.Progress) error {
 	root := installRoot(ctx)
 
-	progress.OnProgress(ctx, i, "检查初始化状态", 0.05)
+	progress.OnProgress(ctx, i, i18n.T("sub.check-init-status"), 0.05)
 	if Initialized(root) {
 		slog.Info("初始化服务: 检测到凭证已存在，跳过初始化")
-		progress.OnProgress(ctx, i, "已初始化，跳过", 1)
+		progress.OnProgress(ctx, i, i18n.T("sub.already-init"), 1)
 		return nil
 	}
 
@@ -135,7 +136,7 @@ func (i *initServiceStep) Execute(ctx context.Context, progress task.Progress) e
 		if waitErr := waitForCredentials(root, 120*time.Second); waitErr != nil {
 			return fmt.Errorf("%v, %w", err, waitErr)
 		}
-		progress.OnProgress(ctx, i, "另一实例已完成初始化", 1)
+		progress.OnProgress(ctx, i, i18n.T("sub.other-instance-init"), 1)
 		return nil
 	}
 	defer os.Remove(lockPath)
@@ -144,7 +145,7 @@ func (i *initServiceStep) Execute(ctx context.Context, progress task.Progress) e
 
 	// 双重检查：等锁期间另一实例可能已完成初始化
 	if Initialized(root) {
-		progress.OnProgress(ctx, i, "已初始化，跳过", 1)
+		progress.OnProgress(ctx, i, i18n.T("sub.already-init"), 1)
 		return nil
 	}
 
@@ -187,7 +188,7 @@ func (s *startServiceStep) Before(ctx context.Context) error {
 func (s *startServiceStep) Execute(ctx context.Context, progress task.Progress) error {
 	root := installRoot(ctx)
 
-	progress.OnProgress(ctx, s, "启动 supervisor 与 operation", 0.5)
+	progress.OnProgress(ctx, s, i18n.T("sub.start-supervisor-op"), 0.5)
 	if err := StartPlatformServices(root); err != nil {
 		return err
 	}

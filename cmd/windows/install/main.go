@@ -8,6 +8,7 @@ import (
 	"kesi/launcher/internal/install"
 	"kesi/launcher/internal/install/windows/lite"
 	"kesi/launcher/pkg/config"
+	"kesi/launcher/pkg/i18n"
 	"kesi/launcher/pkg/utils"
 	"log"
 	"os/exec"
@@ -23,6 +24,7 @@ var (
 	launcherWindow *application.WebviewWindow
 	systemWindow   *application.WebviewWindow
 	opsWindow      *application.WebviewWindow
+	tray           *application.SystemTray
 )
 
 func init() {
@@ -39,8 +41,10 @@ func main() {
 	install.SetUninstallFn(UninstallSystem)
 
 	app := application.New(application.Options{
-		Name:        "KESI",
-		Description: "企业级 IoT AI 综合管理平台",
+		Name: "KESI",
+		// Description 在 New 时固定、事后不可改（语言随后端 SetLocale 才同步），
+		// 这里取默认中文文案；窗口标题与托盘菜单可重建，见 applyLocale。
+		Description: i18n.T("native.launcher-title"),
 		Icon:        appicon.Icon,
 		Services: []application.Service{
 			application.NewService(install.NewLauncherService(lite.NewWindowsLiteOfflineService())),
@@ -57,7 +61,7 @@ func main() {
 	// 初始尺寸仅占位：窗口大小由前端按内容自适应调整（internal/install/assets/src/fit-window.ts），
 	// 不设 Min 约束，避免挡住按内容收缩。
 	launcherWindow = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "企业级 IoT AI 综合管理平台",
+		Title:  i18n.T("native.launcher-title"),
 		Width:  640,
 		Height: 720,
 		Mac: application.MacWindow{
@@ -82,7 +86,7 @@ func main() {
 	// 注意：必须是顶层加载而不是 iframe —— 顶层属于 first-party 上下文，
 	// localStorage / cookies 等才能持久化（跨源 iframe 会被 WebKit 当第三方数据清除）。
 	systemWindow = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            config.SystemName,
+		Title:            i18n.T("native.system-name"),
 		Width:            1280,
 		Height:           840,
 		MinWidth:         960,
@@ -101,7 +105,7 @@ func main() {
 
 	// 运维管理窗口：同样以【顶层页面】加载运维地址，默认隐藏。
 	opsWindow = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            config.OpsName,
+		Title:            i18n.T("native.ops-name"),
 		Width:            1280,
 		Height:           840,
 		MinWidth:         960,
@@ -119,6 +123,9 @@ func main() {
 	})
 
 	setupSystemTray(app)
+	// 语言切换：前端启动/手动切换时经 SetLocale 广播 "locale:changed"，
+	// 按当前语言重建原生界面文案（窗口/托盘在 SetLocale 之前已按默认中文创建）。
+	app.Event.On("locale:changed", func(*application.CustomEvent) { applyLocale() })
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
@@ -132,7 +139,7 @@ func main() {
 // 系统页面是全屏窗口（无地址栏、无顶栏），"打开窗口 / 刷新系统 / 退出" 都在托盘菜单里；
 // 点击托盘图标同样打开启动器窗口。
 func setupSystemTray(app *application.App) {
-	tray := app.SystemTray.New()
+	tray = app.SystemTray.New()
 	tray.SetTooltip("KESI Launcher")
 	// 托盘图标统一使用应用图标（build/appicon.png，内嵌于 internal/appicon）
 	if runtime.GOOS == "darwin" {
@@ -147,21 +154,43 @@ func setupSystemTray(app *application.App) {
 		_ = BackToLauncher()
 	})
 
+	tray.SetMenu(buildTrayMenu(app))
+}
+
+// buildTrayMenu 按当前语言构建托盘菜单（启动时与语言切换后各构建一次）。
+func buildTrayMenu(app *application.App) *application.Menu {
 	menu := app.NewMenu()
-	menu.Add("打开窗口").OnClick(func(ctx *application.Context) {
+	menu.Add(i18n.T("native.tray-open")).OnClick(func(ctx *application.Context) {
 		_ = BackToLauncher()
 	})
-	menu.Add("刷新系统").OnClick(func(ctx *application.Context) {
+	menu.Add(i18n.T("native.tray-reload")).OnClick(func(ctx *application.Context) {
 		_ = ReloadSystem()
 	})
 	menu.AddSeparator()
 	// 退出前确认：先显示启动器窗口承载 web 确认组件（"launcher:quit-confirm" 事件），
 	// 用户确认后前端调用 LauncherService.QuitFromTray（其它平台服务独立运行，直接退出）。
-	menu.Add("退出").OnClick(func(ctx *application.Context) {
+	menu.Add(i18n.T("native.tray-quit")).OnClick(func(ctx *application.Context) {
 		_ = BackToLauncher()
 		application.Get().Event.Emit("launcher:quit-confirm")
 	})
-	tray.SetMenu(menu)
+	return menu
+}
+
+// applyLocale 按当前语言刷新原生界面：窗口标题与托盘菜单。
+// 语言由前端启动/手动切换时经 SetLocale 同步（"locale:changed" 事件触发）。
+func applyLocale() {
+	if launcherWindow != nil {
+		launcherWindow.SetTitle(i18n.T("native.launcher-title"))
+	}
+	if systemWindow != nil {
+		systemWindow.SetTitle(i18n.T("native.system-name"))
+	}
+	if opsWindow != nil {
+		opsWindow.SetTitle(i18n.T("native.ops-name"))
+	}
+	if tray != nil {
+		tray.SetMenu(buildTrayMenu(application.Get()))
+	}
 }
 
 // windows.go —— 启动器窗口与系统窗口的管理。
@@ -230,9 +259,9 @@ func ReloadSystem() error {
 func UninstallSystem() (install.InstallResult, error) {
 	registry, err := utils.ReadRegistryInfo()
 	if err != nil {
-		return install.InstallResult{}, fmt.Errorf("读取平台安装信息失败, %+v", err)
+		return install.InstallResult{}, fmt.Errorf("%s", i18n.Tf("err.common.uninstall-info-read-failed", err))
 	} else if registry == nil {
-		return install.InstallResult{Success: true, Message: "系统未安装，无需卸载"}, nil
+		return install.InstallResult{Success: true, Message: i18n.T("native.uninstall-not-needed")}, nil
 	}
 
 	uninstallExe := registry.UninstallString
@@ -242,13 +271,13 @@ func UninstallSystem() (install.InstallResult, error) {
 		CreationFlags: 0x08000000, // CREATE_NO_WINDOW
 	}
 	if err := cmd.Start(); err != nil {
-		return install.InstallResult{}, fmt.Errorf("启动卸载程序失败, %+v", err)
+		return install.InstallResult{}, fmt.Errorf("%s", i18n.Tf("native.uninstall-launch-failed", err))
 	}
 
 	// 卸载器接管后续流程，启动器退出。
 	application.Get().Quit()
 	return install.InstallResult{
 		Success: true,
-		Message: "已启动卸载程序，启动器即将退出",
+		Message: i18n.T("native.uninstall-launched"),
 	}, nil
 }

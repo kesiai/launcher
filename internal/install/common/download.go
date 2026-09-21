@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"kesi/launcher/internal/install"
+	"kesi/launcher/pkg/i18n"
 	"kesi/launcher/pkg/task"
 	"kesi/launcher/pkg/utils"
 	"net/http"
@@ -51,7 +52,7 @@ func (d *DownloadSetupPackage) Execute(ctx context.Context, progress task.Progre
 	case "windows":
 		osName = "windows"
 	default:
-		return fmt.Errorf("平台不支持 %s 系统", runtime.GOOS)
+		return fmt.Errorf("%s", i18n.Tf("err.common.unsupported-os", runtime.GOOS))
 	}
 
 	switch runtime.GOARCH {
@@ -62,7 +63,7 @@ func (d *DownloadSetupPackage) Execute(ctx context.Context, progress task.Progre
 	case "loong64":
 		arch = "loong64"
 	default:
-		return fmt.Errorf("平台不支持 %s CPU 架构", runtime.GOARCH)
+		return fmt.Errorf("%s", i18n.Tf("err.common.unsupported-arch", runtime.GOARCH))
 	}
 
 	_ = osName
@@ -70,23 +71,23 @@ func (d *DownloadSetupPackage) Execute(ctx context.Context, progress task.Progre
 
 	resp, err := http.DefaultClient.Get("http://192.168.124.35:3030/rest/core/fileServer/mediaLibrary/default/Package.zip")
 	if err != nil {
-		return fmt.Errorf("下载安装包失败, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.download-failed", err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 404 {
-		return fmt.Errorf("安装包不存在")
+		return fmt.Errorf("%s", i18n.T("err.common.package-not-exists"))
 	} else if resp.StatusCode != 200 {
 		if data, err := io.ReadAll(resp.Body); err == nil && len(data) > 0 {
-			return fmt.Errorf("下载安装包失败, %s", string(data))
+			return fmt.Errorf("%s", i18n.Tf("err.common.download-failed-body", string(data)))
 		}
-		return fmt.Errorf("下载安装包失败")
+		return fmt.Errorf("%s", i18n.T("err.common.download-failed-plain"))
 	}
 
 	configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)
 	packageFile := filepath.Join(configs.Path, "Package.zip")
 	f, err := os.OpenFile(packageFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0755)
 	if err != nil {
-		return fmt.Errorf("下载安装包失败, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.download-failed", err))
 	}
 	defer f.Close()
 
@@ -107,7 +108,7 @@ func (d *DownloadSetupPackage) Execute(ctx context.Context, progress task.Progre
 	//}
 
 	if err != nil {
-		return fmt.Errorf("下载安装包失败, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.download-failed", err))
 	}
 
 	return nil

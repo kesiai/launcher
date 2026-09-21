@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"fmt"
+	"kesi/launcher/pkg/i18n"
 )
 
 var TaskConfigsCtxKey = new(configsCtxKey)
@@ -105,8 +106,9 @@ func (e *Executor) next(ctx context.Context, progress Progress) error {
 	}
 
 	step := e.steps[e.stepIndex]
+	// 包装错误的步骤标题按 ID 翻译（未命中回退原始标题），随当前语言显示。
 	if v, err := step.Prepare(ctx); err != nil {
-		return fmt.Errorf("执行 %s 过程前置条件检查失败, %+v", step.Title(), err)
+		return fmt.Errorf("%s", i18n.Tf("task.prepare-failed", i18n.StepTitle(step.Name(), step.Title()), err))
 	} else if !v {
 		e.stepIndex++
 		return e.next(ctx, progress)
@@ -127,7 +129,7 @@ func (e *Executor) next(ctx context.Context, progress Progress) error {
 		if e.onStepComplete != nil {
 			e.onStepComplete(step, err)
 		}
-		return fmt.Errorf("执行 %s 过程前置准备失败, %+v", step.Title(), err)
+		return fmt.Errorf("%s", i18n.Tf("task.before-failed", i18n.StepTitle(step.Name(), step.Title()), err))
 	}
 
 	if err = step.Execute(ctx, progress); err != nil {
@@ -135,7 +137,7 @@ func (e *Executor) next(ctx context.Context, progress Progress) error {
 		if e.onStepComplete != nil {
 			e.onStepComplete(step, err)
 		}
-		return fmt.Errorf("执行 %s 过程失败, %+v", step.Title(), err)
+		return fmt.Errorf("%s", i18n.Tf("task.exec-failed", i18n.StepTitle(step.Name(), step.Title()), err))
 	}
 
 	if err = step.After(ctx); err != nil {
@@ -143,7 +145,7 @@ func (e *Executor) next(ctx context.Context, progress Progress) error {
 		if e.onStepComplete != nil {
 			e.onStepComplete(step, err)
 		}
-		return fmt.Errorf("执行 %s 过程后置处理失败, %+v", step.Title(), err)
+		return fmt.Errorf("%s", i18n.Tf("task.after-failed", i18n.StepTitle(step.Name(), step.Title()), err))
 	}
 
 	if e.onStepComplete != nil {

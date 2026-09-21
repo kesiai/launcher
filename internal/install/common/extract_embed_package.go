@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"kesi/launcher/internal/install"
+	"kesi/launcher/pkg/i18n"
 	"kesi/launcher/pkg/task"
 	"kesi/launcher/pkg/utils"
 	"os"
@@ -48,12 +49,12 @@ func (u ExtractEmbedPackage) Execute(ctx context.Context, progress task.Progress
 
 	fInfo, err := f.Stat()
 	if err != nil {
-		return fmt.Errorf("无法读取安装包信息, 可能安装包已损坏, 请重新安装, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.package-info-unreadable", err))
 	}
 
 	target, err := os.OpenFile(filepath.Join(configs.Path, "Package.zip"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0755)
 	if err != nil {
-		return fmt.Errorf("提取平台安装文件失败, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.extract-failed", err))
 	}
 	defer target.Close()
 
@@ -62,7 +63,7 @@ func (u ExtractEmbedPackage) Execute(ctx context.Context, progress task.Progress
 	}))
 
 	if _, err = io.Copy(target, reader); err != nil {
-		return fmt.Errorf("提取平台安装文件失败, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.extract-failed", err))
 	}
 
 	return nil

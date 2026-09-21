@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"kesi/launcher/internal/install"
+	"kesi/launcher/pkg/i18n"
 	"kesi/launcher/pkg/task"
 	"os"
 	"path/filepath"
@@ -35,7 +36,7 @@ func (u UnpackPackage) Before(ctx context.Context) error {
 	packageFile := filepath.Join(configs.Path, "Package.zip")
 
 	if _, err := os.Stat(packageFile); os.IsNotExist(err) {
-		return fmt.Errorf("安装包不存在, 请重新安装")
+		return fmt.Errorf("%s", i18n.T("err.common.package-missing-reinstall"))
 	}
 
 	return nil
@@ -47,20 +48,20 @@ func (u UnpackPackage) Execute(ctx context.Context, progress task.Progress) erro
 
 	f, err := os.OpenFile(packageFile, os.O_RDONLY, 0755)
 	if os.IsNotExist(err) {
-		return fmt.Errorf("安装包不存在, 请重新安装")
+		return fmt.Errorf("%s", i18n.T("err.common.package-missing-reinstall"))
 	} else if err != nil {
-		return fmt.Errorf("解压安装包失败, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.unpack-failed", err))
 	}
 	defer f.Close()
 
 	fInfo, err := f.Stat()
 	if err != nil {
-		return fmt.Errorf("无法读取安装包信息, 可能安装包已损坏, 请重新安装, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.package-info-unreadable", err))
 	}
 
 	reader, err := zip.NewReader(f, fInfo.Size())
 	if err != nil {
-		return fmt.Errorf("解压安装包失败, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.unpack-failed", err))
 	}
 
 	fileCount := len(reader.File)
@@ -68,23 +69,22 @@ func (u UnpackPackage) Execute(ctx context.Context, progress task.Progress) erro
 	lastPercent := 0.0
 	for _, file := range reader.File {
 		target := filepath.Join(configs.Path, file.Name)
-		fmt.Printf("%s -> %s, %v\r\n", file.Name, target, file.FileInfo().IsDir())
 		if file.FileInfo().IsDir() || strings.HasSuffix(file.Name, "/") || strings.HasSuffix(file.Name, "\\") {
 			if err := os.MkdirAll(target, 0755); err != nil {
-				return fmt.Errorf("创建目录 '%s' 失败, %+v", file.Name, err)
+				return fmt.Errorf("%s", i18n.Tf("err.common.mkdir-failed", file.Name, err))
 			}
 		} else {
 			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-				return fmt.Errorf("创建目录 '%s' 失败, %+v", filepath.Dir(target), err)
+				return fmt.Errorf("%s", i18n.Tf("err.common.mkdir-failed", filepath.Dir(target), err))
 			}
 
 			targetFile, err := os.OpenFile(target, os.O_RDWR|os.O_CREATE|os.O_TRUNC, file.Mode())
 			if err != nil {
-				return fmt.Errorf("解压安装内文件 '%s' 失败, %+v", file.Name, err)
+				return fmt.Errorf("%s", i18n.Tf("err.common.open-output-failed", file.Name, err))
 			}
 			sourceFile, err := file.Open()
 			if err != nil {
-				return fmt.Errorf("读取安装包内文件 '%s' 失败, %+v", file.Name, err)
+				return fmt.Errorf("%s", i18n.Tf("err.common.read-packed-file-failed", file.Name, err))
 			}
 
 			_, err = io.Copy(targetFile, sourceFile)
@@ -92,7 +92,7 @@ func (u UnpackPackage) Execute(ctx context.Context, progress task.Progress) erro
 			sourceFile.Close()
 
 			if err != nil {
-				return fmt.Errorf("解压安装包内文件 '%s' 失败, %+v", file.Name, err)
+				return fmt.Errorf("%s", i18n.Tf("err.common.unpack-file-failed", file.Name, err))
 			}
 		}
 

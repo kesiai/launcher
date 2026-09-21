@@ -9,6 +9,8 @@
   font-display: swap;
 }
 
+/* 主题：html[data-theme="light"] 为亮色，其余（默认/暗色）取 :root 的暗色值。
+   主题由 src/theme.ts 按系统偏好（prefers-color-scheme）解析挂载。 */
 :root {
   --bg: #06070f;
   --panel: rgba(255, 255, 255, 0.045);
@@ -32,6 +34,45 @@
   --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
     "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+  --card-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+  --card-shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --glow-danger: rgba(239, 68, 68, 0.1);
+  --glow-purple: rgba(124, 92, 255, 0.08);
+  --panel-step: rgba(0, 0, 0, 0.2);
+  --icon-pending-bg: rgba(255, 255, 255, 0.08);
+  --code-bg: rgba(0, 0, 0, 0.28);
+  --track: rgba(255, 255, 255, 0.08);
+  --spinner-ring: rgba(255, 255, 255, 0.14);
+}
+
+/* 亮色：与安装器（internal/install/assets）的亮色调色板保持一致 */
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f5fa;
+  --panel: rgba(255, 255, 255, 0.72);
+  --panel-strong: rgba(255, 255, 255, 0.92);
+  --border: rgba(15, 23, 42, 0.1);
+  --text: #1b2337;
+  --text-muted: #5a6478;
+  --text-faint: #8a93a6;
+  --accent: #2f6bee;
+  --accent-strong: #1d4edc;
+  --accent-soft: rgba(47, 107, 238, 0.1);
+  --success: #0e9f6e;
+  --success-soft: rgba(14, 159, 110, 0.1);
+  --error: #dc2626;
+  --error-soft: rgba(220, 38, 38, 0.08);
+  --danger: #b91c1c;
+  --danger-soft: rgba(185, 28, 28, 0.1);
+  --card-shadow: 0 24px 64px rgba(15, 23, 42, 0.12);
+  --card-shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --glow-danger: rgba(220, 38, 38, 0.07);
+  --glow-purple: rgba(124, 92, 255, 0.06);
+  --panel-step: rgba(15, 23, 42, 0.04);
+  --icon-pending-bg: rgba(15, 23, 42, 0.08);
+  --code-bg: rgba(15, 23, 42, 0.06);
+  --track: rgba(15, 23, 42, 0.08);
+  --spinner-ring: rgba(15, 23, 42, 0.15);
 }
 
 * {
@@ -68,8 +109,8 @@ body {
   justify-content: center;
   padding: 2rem;
   background:
-    radial-gradient(640px 380px at 50% -10%, rgba(239, 68, 68, 0.1), transparent 65%),
-    radial-gradient(520px 320px at 85% 110%, rgba(124, 92, 255, 0.08), transparent 60%),
+    radial-gradient(640px 380px at 50% -10%, var(--glow-danger), transparent 65%),
+    radial-gradient(520px 320px at 85% 110%, var(--glow-purple), transparent 60%),
     var(--bg);
 }
 
@@ -88,8 +129,8 @@ html.is-maximized .app {
   border-radius: var(--radius-lg);
   padding: 30px 32px 26px;
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    var(--card-shadow),
+    var(--card-shadow-inset);
   animation: card-in 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -137,6 +178,47 @@ html.is-maximized .app {
   margin-top: 1px;
 }
 
+/* ---- 语言切换（品牌区右侧两格分段：中 / EN，与安装器同款） ---- */
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 3px;
+  background: var(--panel-strong);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.lang-switch button {
+  appearance: none;
+  border: none;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--text-faint);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease;
+}
+
+.lang-switch button:hover {
+  color: var(--text);
+}
+
+.lang-switch button.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
 /* ---- 描述 ---- */
 .desc {
   color: var(--text-muted);
@@ -159,7 +241,7 @@ html.is-maximized .app {
   gap: 12px;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--panel-step);
   border: 1px solid var(--border);
   transition: border-color 0.2s ease, background 0.2s ease;
 }
@@ -177,7 +259,7 @@ html.is-maximized .app {
 }
 
 .step.is-pending .step-icon {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--icon-pending-bg);
   color: var(--text-faint);
 }
 
@@ -250,7 +332,7 @@ html.is-maximized .app {
 .path-value {
   display: block;
   padding: 8px 12px;
-  background: rgba(0, 0, 0, 0.28);
+  background: var(--code-bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
@@ -280,7 +362,7 @@ html.is-maximized .app {
 .progress-track {
   height: 7px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--track);
   overflow: hidden;
 }
 
@@ -375,7 +457,7 @@ html.is-maximized .app {
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.14);
+  border: 2px solid var(--spinner-ring);
   border-top-color: var(--error);
   animation: spin 0.8s linear infinite;
   display: inline-block;

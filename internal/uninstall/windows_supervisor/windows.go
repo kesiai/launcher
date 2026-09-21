@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"kesi/launcher/internal/uninstall"
+	"kesi/launcher/pkg/i18n"
 	"kesi/launcher/pkg/task"
 	"kesi/launcher/pkg/utils"
 	"log/slog"
@@ -46,9 +47,9 @@ type windowsUninstallService struct {
 func (s *windowsUninstallService) GetInstallPath() (string, error) {
 	registry, err := utils.ReadRegistryInfo()
 	if err != nil {
-		return "", fmt.Errorf("读取平台安装信息失败, %+v", err)
+		return "", fmt.Errorf("%s", i18n.Tf("err.common.uninstall-info-read-failed", err))
 	} else if registry == nil {
-		return "", fmt.Errorf("未检测平台安装信息")
+		return "", fmt.Errorf("%s", i18n.T("err.common.uninstall-not-detected"))
 	}
 	return registry.GetInstallPath(), nil
 }

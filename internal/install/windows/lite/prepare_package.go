@@ -7,6 +7,7 @@ import (
 	"embed"
 	"fmt"
 	"kesi/launcher/internal/install/common"
+	"kesi/launcher/pkg/i18n"
 	"kesi/launcher/pkg/task"
 )
 
@@ -61,24 +62,24 @@ func (p *preparePackageStep) Execute(ctx context.Context, progress task.Progress
 
 	// 子步骤 1：提取安装包（内嵌 Package.zip 写入安装目录），占前半进度
 	if err := p.extract.Before(ctx); err != nil {
-		return fmt.Errorf("提取安装包失败, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.prepare-extract-failed", err))
 	}
-	if err := p.extract.Execute(ctx, sub("提取安装包", 0, 0.5)); err != nil {
+	if err := p.extract.Execute(ctx, sub(i18n.T("sub.extract-package"), 0, 0.5)); err != nil {
 		return err
 	}
 	if err := p.extract.After(ctx); err != nil {
-		return fmt.Errorf("提取安装包失败, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.prepare-extract-failed", err))
 	}
 
 	// 子步骤 2：解压安装包（解压到安装目录并删除压缩包），占后半进度
 	if err := p.unpack.Before(ctx); err != nil {
-		return fmt.Errorf("解压安装包失败, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.unpack-failed", err))
 	}
-	if err := p.unpack.Execute(ctx, sub("解压安装包", 0.5, 1)); err != nil {
+	if err := p.unpack.Execute(ctx, sub(i18n.T("sub.unpack-package"), 0.5, 1)); err != nil {
 		return err
 	}
 	if err := p.unpack.After(ctx); err != nil {
-		return fmt.Errorf("解压安装包失败, %+v", err)
+		return fmt.Errorf("%s", i18n.Tf("err.common.unpack-failed", err))
 	}
 
 	return nil

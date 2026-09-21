@@ -7,6 +7,7 @@ import {
   type UninstallProgress,
   type UninstallResult,
 } from "../bindings/kesi/launcher/internal/uninstall";
+import { getLang, setLang, t, type Lang } from "./i18n";
 
 // 错误边界
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
@@ -18,7 +19,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: string |
     if (this.state.error) {
       return (
         <div style={{ color: "#f87171", padding: 40, fontFamily: "sans-serif" }}>
-          <h2>渲染错误</h2>
+          <h2>{t("app.renderError")}</h2>
           <pre style={{ whiteSpace: "pre-wrap" }}>{this.state.error}</pre>
         </div>
       );
@@ -103,7 +104,7 @@ type Phase =
 function errMsg(e: unknown): string {
   if (e instanceof Error) return e.message;
   if (typeof e === "string") return e;
-  return "发生未知错误";
+  return t("app.errUnknown");
 }
 
 // ---- 主组件 ----
@@ -113,9 +114,33 @@ function App() {
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
 
-  // 启动时读取安装路径 + 步骤列表
+  // 语言：中文 / 英文，默认跟随系统，选择持久化到 localStorage（kesi.lang），
+  // 由 src/i18n.ts 维护模块态 + 本 state 镜像触发重渲染；切换同时调 SetLocale
+  // 同步后端下发文案（步骤标题/进度/结果消息）与窗口标题。
+  const [lang, setLangState] = useState<Lang>(() => getLang());
+  const changeLang = useCallback((next: Lang) => {
+    setLang(next);
+    setLangState(next);
+    void LauncherService.SetLocale(next)
+      .then(() => LauncherService.GetSteps())
+      .then((steps) => {
+        // 重新拉取步骤列表（启动时加载的标题还是旧语言）。仅确认页更新：
+        // 卸载进行中的步骤状态/进度由事件流维护（服务层每次事件都按当前
+        // 语言重译标题），下一个事件自然跟随新语言。
+        setPhase((prev) => (prev.kind === "confirm" && steps ? { ...prev, steps } : prev));
+      })
+      .catch(console.error);
+  }, []);
+
+  // 启动时读取安装路径 + 步骤列表。
+  // 先同步语言再发其它请求：后端下发的文案（步骤标题/进度/结果消息）
+  // 由 Go 侧 pkg/i18n 按当前语言输出。失败不阻断（后端保持默认中文）。
   useEffect(() => {
-    Promise.all([LauncherService.GetInstallPath(), LauncherService.GetSteps()])
+    LauncherService.SetLocale(getLang())
+      .catch(() => {
+        // 忽略：仅影响后端文案语言
+      })
+      .then(() => Promise.all([LauncherService.GetInstallPath(), LauncherService.GetSteps()]))
       .then(([path, steps]) =>
         setPhase({
           kind: "confirm",
@@ -151,7 +176,7 @@ function App() {
             kind: "uninstalling",
             steps: prev.steps,
             percent: 0,
-            message: "准备卸载...",
+            message: t("app.preparing"),
           }
         : prev
     );
@@ -179,8 +204,27 @@ function App() {
             <TrashIcon size={22} />
           </span>
           <div>
-            <div className="brand-name">KESI 系统卸载</div>
-            <div className="brand-sub">卸载程序</div>
+            <div className="brand-name">{t("app.brandName")}</div>
+            <div className="brand-sub">{t("app.brandSub")}</div>
+          </div>
+          {/* 语言切换（中文 / EN）：切换即时生效并持久化，同时同步后端下发文案 */}
+          <div className="lang-switch" role="group" aria-label={t("lang.groupAria")}>
+            <button
+              type="button"
+              aria-label={t("lang.groupAria")}
+              className={lang === "zh" ? "active" : ""}
+              onClick={() => changeLang("zh")}
+            >
+              {t("lang.zh")}
+            </button>
+            <button
+              type="button"
+              aria-label={t("lang.groupAria")}
+              className={lang === "en" ? "active" : ""}
+              onClick={() => changeLang("en")}
+            >
+              {t("lang.en")}
+            </button>
           </div>
         </div>
 
@@ -189,7 +233,7 @@ function App() {
           <div className="splash">
             <div className="splash-text">
               <span className="spinner" />
-              正在读取安装信息...
+              {t("app.loading")}
             </div>
           </div>
         )}
@@ -197,7 +241,7 @@ function App() {
         {/* 确认卸载 */}
         {phase.kind === "confirm" && (
           <>
-            <p className="desc">此操作将执行以下步骤，完成后不可恢复：</p>
+            <p className="desc">{t("confirm.desc")}</p>
             <ul className="steps">
               {phase.steps.map((s) => (
                 <li key={s.id} className="step is-pending">
@@ -218,16 +262,16 @@ function App() {
               ))}
             </ul>
             <div className="path-display">
-              <span className="path-label">安装路径</span>
+              <span className="path-label">{t("confirm.pathLabel")}</span>
               <code className="path-value">{phase.installPath}</code>
             </div>
             <div className="actions">
               <button className="btn btn-danger" onClick={() => void startUninstall()}>
                 <TrashIcon size={15} />
-                确认卸载
+                {t("confirm.start")}
               </button>
               <button className="btn btn-ghost" onClick={quit}>
-                取消
+                {t("confirm.cancel")}
               </button>
             </div>
           </>
@@ -267,11 +311,11 @@ function App() {
             <div className="result-icon ok">
               <CheckIcon size={30} />
             </div>
-            <h2 className="result-title">卸载完成</h2>
-            <p className="result-sub">{phase.result.message || "KESI 系统已成功卸载。"}</p>
+            <h2 className="result-title">{t("done.title")}</h2>
+            <p className="result-sub">{phase.result.message || t("done.fallback")}</p>
             <div className="actions">
               <button className="btn btn-primary" onClick={quit}>
-                关闭
+                {t("done.close")}
               </button>
             </div>
           </div>
@@ -283,11 +327,11 @@ function App() {
             <div className="result-icon error">
               <AlertIcon size={30} />
             </div>
-            <h2 className="result-title">卸载失败</h2>
+            <h2 className="result-title">{t("error.title")}</h2>
             <p className="result-sub">{phase.message}</p>
             <div className="actions">
               <button className="btn btn-ghost" onClick={quit}>
-                关闭
+                {t("error.close")}
               </button>
             </div>
           </div>

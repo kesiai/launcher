@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"kesi/launcher/internal/install"
+	"kesi/launcher/pkg/i18n"
 	"kesi/launcher/pkg/task"
 	"kesi/launcher/pkg/utils"
 	"log/slog"
@@ -36,33 +37,33 @@ func (e *envCheckStep) Execute(ctx context.Context, progress task.Progress) erro
 	if _, err := os.Stat(configs.Path); err == nil {
 		entries, err := os.ReadDir(configs.Path)
 		if err != nil {
-			return fmt.Errorf("检查安装目录失败, %+v", err)
+			return fmt.Errorf("%s", i18n.Tf("err.common.dir-stat-failed", err))
 		} else if len(entries) > 0 {
-			return fmt.Errorf("安装目录不是空目录, 无法安装")
+			return fmt.Errorf("%s", i18n.T("err.common.dir-not-empty"))
 		}
 	} else if os.IsNotExist(err) {
 		if err := os.MkdirAll(configs.Path, 0755); err != nil {
-			return fmt.Errorf("安装目录不存在, 创建目录失败, %+v", err)
+			return fmt.Errorf("%s", i18n.Tf("err.common.dir-create-failed", err))
 		}
 	}
 
-	progress.OnProgress(ctx, e, "端口检测", 0.2)
+	progress.OnProgress(ctx, e, i18n.T("sub.port-check"), 0.2)
 
 	// 端口检查: 3030, 13030, 5432, 6379, 1883, 9224, 8086
 	ports := []uint16{3030, 13030, 5432, 6379, 1883, 9224, 8086}
 	portPercent := 0.8 / float64(len(ports))
 	for i, port := range ports {
 		if v, err := utils.CheckIfPortUsed("tcp", port); err != nil {
-			return fmt.Errorf("检测端口 %d 是否被占用失败, %+v", port, err)
+			return fmt.Errorf("%s", i18n.Tf("err.common.port-check-failed", port, err))
 		} else if v {
-			return fmt.Errorf("端口 %d 已经占用", port)
+			return fmt.Errorf("%s", i18n.Tf("err.common.port-in-use", port))
 		}
 		slog.Info(fmt.Sprintf("环境检测: 检测端口 %d 是否可用, 通过", port))
-		progress.OnProgress(ctx, e, "端口检测", 0.2+float64(i+1)*portPercent)
+		progress.OnProgress(ctx, e, i18n.T("sub.port-check"), 0.2+float64(i+1)*portPercent)
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	progress.OnProgress(ctx, e, "端口检测", 1)
+	progress.OnProgress(ctx, e, i18n.T("sub.port-check"), 1)
 
 	return nil
 }

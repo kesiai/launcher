@@ -9,6 +9,7 @@ import {
   TrashIcon,
   WrenchIcon,
 } from "../icons";
+import { t } from "../i18n";
 
 interface Props {
   info: SystemInfo;
@@ -43,15 +44,15 @@ export default function InstalledView({
   return (
     <>
       {/* 访问地址：均在启动器内独立窗口打开 */}
-      <button className="url-pill url-pill-btn" title="点击在应用内打开平台" onClick={onEnter}>
+      <button className="url-pill url-pill-btn" title={t("installed.openPlatformTip")} onClick={onEnter}>
         <GlobeIcon size={14} />
-        <span className="url-label">平台地址</span>
+        <span className="url-label">{t("installed.platformUrl")}</span>
         <span className="url-value">{info.url}</span>
         <ExternalLinkIcon size={13} style={{ marginLeft: "auto", opacity: 0.7 }} />
       </button>
-      <button className="url-pill url-pill-btn" title="点击在应用内打开运维管理" onClick={onOpenOps}>
+      <button className="url-pill url-pill-btn" title={t("installed.openOpsTip")} onClick={onOpenOps}>
         <WrenchIcon size={14} />
-        <span className="url-label">运维管理</span>
+        <span className="url-label">{t("installed.ops")}</span>
         <span className="url-value">{info.opsUrl}</span>
         <ExternalLinkIcon size={13} style={{ marginLeft: "auto", opacity: 0.7 }} />
       </button>
@@ -59,28 +60,28 @@ export default function InstalledView({
       <div className="actions">
         <button className="btn btn-primary" onClick={onEnter}>
           <ExternalLinkIcon size={15} />
-          进入平台
+          {t("installed.enter")}
         </button>
         <button className="btn btn-ghost" onClick={onOpenOps}>
           <WrenchIcon size={15} />
-          运维管理
+          {t("installed.ops")}
         </button>
       </div>
 
       <div className="actions">
         <button className="btn btn-ghost" onClick={onToggleService} disabled={serviceBusy}>
           {serviceRunning ? <StopIcon size={15} /> : <PlayIcon size={15} />}
-          {serviceBusy ? "处理中…" : serviceRunning ? "停止服务" : "启动服务"}
+          {serviceBusy ? t("installed.busy") : serviceRunning ? t("installed.stopService") : t("installed.startService")}
         </button>
         <button className="btn btn-ghost" onClick={onHideToTray}>
           <PowerIcon size={15} />
-          退出
+          {t("action.quit")}
         </button>
         {!disableUninstall && (
           <button
             className="btn btn-icon-danger"
-            title="卸载系统"
-            aria-label="卸载系统"
+            title={t("installed.uninstall")}
+            aria-label={t("installed.uninstall")}
             onClick={onUninstall}
           >
             <TrashIcon size={16} />
@@ -92,7 +93,7 @@ export default function InstalledView({
 
       <p className="close-hint">
         <InfoIcon size={14} />
-        <span>点击窗口右上角关闭按钮仅关闭窗口，不会停止平台服务；可在系统托盘中重新打开。</span>
+        <span>{t("installed.closeHint")}</span>
       </p>
     </>
   );

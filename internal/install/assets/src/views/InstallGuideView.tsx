@@ -1,5 +1,6 @@
 import {type InstallStepStatus} from "../../bindings/kesi/launcher/internal/install";
 import {CheckIcon, FolderIcon, InfoIcon, PowerIcon, RocketIcon, XIcon} from "../icons";
+import {t} from "../i18n";
 import {useMemo} from "react";
 
 interface Props {
@@ -29,7 +30,7 @@ export default function InstallGuideView({ steps, percent, message, installing, 
     <>
       <p className="message-line">
         <InfoIcon size={15} />
-        <span>检测到系统尚未安装，点击下方按钮开始安装。</span>
+        <span>{t("guide.hint")}</span>
       </p>
 
       <ul className="steps">
@@ -47,23 +48,23 @@ export default function InstallGuideView({ steps, percent, message, installing, 
       </ul>
 
       <div className="path-selector">
-        <label className="path-label">安装路径</label>
+        <label className="path-label">{t("guide.pathLabel")}</label>
         <div className="path-input-group">
           <input
             type="text"
             className="path-input"
             value={installPath}
-            placeholder="请选择安装目录..."
+            placeholder={t("guide.pathPlaceholder")}
             readOnly
           />
           <button
             className="btn btn-outline"
             onClick={onSelectPath}
             disabled={installing || disableSelectPath}
-            title={disableSelectPath ? "当前安装方式使用默认路径，不可修改" : undefined}
+            title={disableSelectPath ? t("guide.pathLocked") : undefined}
           >
             <FolderIcon size={15} />
-            选择
+            {t("guide.select")}
           </button>
         </div>
       </div>
@@ -85,18 +86,18 @@ export default function InstallGuideView({ steps, percent, message, installing, 
           {installing ? (
             <>
               <span className="spinner" style={{ width: 13, height: 13 }} />
-              安装中…
+              {t("guide.installing")}
             </>
           ) : (
             <>
               <RocketIcon size={15} />
-              开始安装
+              {t("guide.start")}
             </>
           )}
         </button>
         <button className="btn btn-ghost" onClick={onQuit} disabled={installing}>
           <PowerIcon size={15} />
-          退出
+          {t("action.quit")}
         </button>
       </div>
     </>
