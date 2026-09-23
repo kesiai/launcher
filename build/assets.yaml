@@ -12,6 +12,7 @@ lite:
     - name: operation
       path: Assets/lite/{GOOS}-{GOARCH}/lib/operation
       updateConfigPath: true
+      appendLiteConfig: true
     # 平台无关的数据包：任何 GOOS/GOARCH 都下载同一个 zip，只取包内 i18n 目录
     - name: i18n-errcode
       asset: i18n-errcode-windows-x86_64.zip

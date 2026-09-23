@@ -84,6 +84,7 @@ type PkgEntry struct {
 	Asset            string `yaml:"asset"`
 	Subdir           string `yaml:"subdir"`
 	UpdateConfigPath bool   `yaml:"updateConfigPath"`
+	AppendLiteConfig bool   `yaml:"appendLiteConfig"`
 }
 
 // ---------------------------------------------------------------------------
@@ -193,6 +194,12 @@ func main() {
 				}
 			}
 
+			if entry.AppendLiteConfig {
+				if err := appendOperationLiteConfig(filepath.Join(dest, "configs", "config.yaml")); err != nil {
+					log.Fatalf("更新 %s 的 configs/config.yaml 失败, %+v", entry.Name, err)
+				}
+			}
+
 			if entry.UpdateVersion {
 				versions[entry.Name] = rel.TagName
 			}
@@ -209,6 +216,8 @@ func main() {
 			log.Fatalf("更新 supervisor.conf 失败, %+v", err)
 		}
 	}
+
+	download("")
 
 	log.Printf("资产包 '%s'（%s/%s）组装完成", *pkgName, *goos, *goarch)
 }
@@ -752,6 +761,22 @@ func updateExtraConfigPath(path string) error {
 		}
 		return lines, true
 	})
+}
+
+// AppendOperationLiteConfig 更新 operation 配置文件, 增加 lite 配置
+func appendOperationLiteConfig(path string) error {
+	liteCfg := `LiteMode: true
+# Lite 模式动态反向代理:安装/升级/卸载带 HTTP 接口的服务时自动维护 kesi 的路由文件
+LiteProxy:
+  RoutesFile: "../service/kesi/configs/routes.yaml"
+  DefaultNamespace: "/rest"`
+
+	cfgBytes, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	cfg := fmt.Sprintf("%s\r\n%s", string(cfgBytes), liteCfg)
+	return os.WriteFile(path, []byte(cfg), 0755)
 }
 
 // updateFileLines 行级改写：fn 返回（可能修改过的）行与是否变更；未变更时不落盘。

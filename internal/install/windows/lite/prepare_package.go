@@ -64,7 +64,7 @@ func (p *preparePackageStep) Execute(ctx context.Context, progress task.Progress
 	if err := p.extract.Before(ctx); err != nil {
 		return fmt.Errorf("%s", i18n.Tf("err.common.prepare-extract-failed", err))
 	}
-	if err := p.extract.Execute(ctx, sub(i18n.T("sub.extract-package"), 0, 0.5)); err != nil {
+	if err := p.extract.Execute(ctx, sub(i18n.Tf("sub.extract-package", "Package.zip"), 0, 0.5)); err != nil {
 		return err
 	}
 	if err := p.extract.After(ctx); err != nil {
@@ -75,7 +75,7 @@ func (p *preparePackageStep) Execute(ctx context.Context, progress task.Progress
 	if err := p.unpack.Before(ctx); err != nil {
 		return fmt.Errorf("%s", i18n.Tf("err.common.unpack-failed", err))
 	}
-	if err := p.unpack.Execute(ctx, sub(i18n.T("sub.unpack-package"), 0.5, 1)); err != nil {
+	if err := p.unpack.Execute(ctx, sub(i18n.Tf("sub.unpack-package", "Package.zip"), 0.5, 1)); err != nil {
 		return err
 	}
 	if err := p.unpack.After(ctx); err != nil {
