@@ -24,7 +24,9 @@ func (u UnpackPackage) Name() string {
 }
 
 func (u UnpackPackage) Title() string {
-	return "解压安装包"
+	// 标题带安装包文件名参数，在 Title() 里直接完成带参翻译
+	// （服务层 StepTitle 边界拿不到文件名，会回退到本标题）。
+	return i18n.Tf("step.unpack", "Package.zip")
 }
 
 func (u UnpackPackage) Prepare(ctx context.Context) (bool, error) {

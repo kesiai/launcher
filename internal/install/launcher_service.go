@@ -62,11 +62,19 @@ func (s *LauncherService) SetLocale(locale string) error {
 // （未命中回退平台原始标题）；pending 的 Message 在读取时重译 ——
 // 执行期消息由 setStep 以当前语言写入（执行必然发生在前端启动
 // await SetLocale 之后），无需重译。
+// 回退标题从 svc 现取而非用构造时快照：带参标题（如 "下载安装包
+// Package.zip"）由步骤 Title() 自行翻译，构造发生在 SetLocale 之前，
+// 快照会把语言固定为中文。
 func (s *LauncherService) displaySteps() []InstallStepStatus {
 	steps := make([]InstallStepStatus, len(s.steps))
 	copy(steps, s.steps)
+	fresh := s.svc.GetSteps(context.Background())
 	for i := range steps {
-		steps[i].Title = i18n.StepTitle(steps[i].ID, steps[i].Title)
+		fallback := steps[i].Title
+		if i < len(fresh) && fresh[i].ID == steps[i].ID {
+			fallback = fresh[i].Title
+		}
+		steps[i].Title = i18n.StepTitle(steps[i].ID, fallback)
 		if steps[i].Status == StepStatusPending {
 			steps[i].Message = i18n.T("msg.pending")
 		}

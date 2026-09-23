@@ -30,7 +30,9 @@ func (u ExtractEmbedPackage) Name() string {
 }
 
 func (u ExtractEmbedPackage) Title() string {
-	return "提取文件"
+	// 标题带安装包文件名参数，在 Title() 里直接完成带参翻译
+	// （服务层 StepTitle 边界拿不到文件名，会回退到本标题）。
+	return i18n.Tf("step.extract_embed_package", "Package.zip")
 }
 
 func (u ExtractEmbedPackage) Prepare(ctx context.Context) (bool, error) {

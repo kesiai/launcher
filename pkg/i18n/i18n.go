@@ -7,7 +7,9 @@
 //     （navigator.language / 用户手动切换），Go 侧不做系统语言探测，
 //     默认中文（wails 窗口与托盘在 SetLocale 前按中文创建，随后重建）。
 //   - 步骤标题按稳定步骤 ID（"step.<id>"）在服务层边界翻译，
-//     平台 task.Step 的中文 Title() 保持原样作为回退。
+//     平台 task.Step 的中文 Title() 保持原样作为回退；标题带参数的
+//     步骤（如 "下载安装包 %s"）例外 —— 在自身 Title() 里用 Tf
+//     完成带参翻译，服务层边界回退到该自带标题。
 package i18n
 
 import (
@@ -78,9 +80,17 @@ func Tf(key string, args ...any) string {
 
 // StepTitle 返回步骤标题："step.<id>" 命中时返回翻译，未命中回退
 // 平台步骤的原始标题（平台 task.Step 结构体的 Title() 不做改动）。
+//
+// 模板携带格式动词（如 "下载安装包 %s"）而服务层边界拿不到参数时，
+// 同样回退步骤自带标题 —— 此类步骤在自身 Title() 里用 Tf 直接完成
+// 带参翻译（如 common.DownloadSetupPackage 的 "下载安装包 Package.zip"）。
 func StepTitle(id, fallback string) string {
-	if v, ok := lookup("step." + id); ok {
-		return v
+	v, ok := lookup("step." + id)
+	if !ok {
+		return fallback
 	}
-	return fallback
+	if strings.Contains(v, "%") {
+		return fallback
+	}
+	return v
 }

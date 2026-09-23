@@ -245,7 +245,7 @@ func (d *downloadServicePackageStep) Execute(ctx context.Context, progress task.
 
 	defer downloadResp.Body.Close()
 	if downloadResp.StatusCode == 404 {
-		return fmt.Errorf("%s", i18n.T("err.common.package-not-exists"))
+		return fmt.Errorf("%s", i18n.Tf("err.common.package-not-exists", filename))
 	} else if downloadResp.StatusCode != 200 {
 		if data, err := io.ReadAll(downloadResp.Body); err == nil && len(data) > 0 {
 			return fmt.Errorf("%s", i18n.Tf("err.common.download-failed-body", string(data)))
@@ -285,7 +285,7 @@ func (d *downloadServicePackageStep) Execute(ctx context.Context, progress task.
 		if err := kesi.UpdateProgramsYml(filepath.Join(configs.Path, "lib", "operation", "programs.yml"), map[string]string{
 			d.serviceName: release.TagName,
 		}); err != nil {
-			return fmt.Errorf("%s", i18n.Tf("err.common.uupdate-config-failed", err))
+			return fmt.Errorf("%s", i18n.Tf("err.common.update-config-failed", err))
 		}
 		if err := kesi.UpdateSupervisorConf(filepath.Join(configs.Path, "lib", "supervisor", "supervisor.conf"), map[string]string{
 			d.serviceName: release.TagName,

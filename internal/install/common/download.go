@@ -25,7 +25,9 @@ func (d *DownloadSetupPackage) Name() string {
 }
 
 func (d *DownloadSetupPackage) Title() string {
-	return "下载安装包"
+	// 标题带安装包文件名参数，在 Title() 里直接完成带参翻译
+	// （服务层 StepTitle 边界拿不到文件名，会回退到本标题）。
+	return i18n.Tf("step.download", "Package.zip")
 }
 
 func (d *DownloadSetupPackage) Prepare(ctx context.Context) (bool, error) {
@@ -75,7 +77,7 @@ func (d *DownloadSetupPackage) Execute(ctx context.Context, progress task.Progre
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 404 {
-		return fmt.Errorf("%s", i18n.T("err.common.package-not-exists"))
+		return fmt.Errorf("%s", i18n.Tf("err.common.package-not-exists", "Package.zip"))
 	} else if resp.StatusCode != 200 {
 		if data, err := io.ReadAll(resp.Body); err == nil && len(data) > 0 {
 			return fmt.Errorf("%s", i18n.Tf("err.common.download-failed-body", string(data)))
