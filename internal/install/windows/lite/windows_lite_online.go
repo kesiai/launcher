@@ -24,9 +24,9 @@ import (
 )
 
 const (
-	//DownloadBase = "https://d.gtsiot.cn/download"
+	DownloadBase  = "https://d.gtsiot.cn/download"
 	GtsiotHubBase = "https://d.gtsiot.cn/gtsiot-hub"
-	DownloadBase  = "http://127.0.0.1:3032/download"
+	//DownloadBase  = "http://127.0.0.1:3032/download"
 )
 
 var _ install.InstallService = (*windowsOnlineInstallService)(nil)

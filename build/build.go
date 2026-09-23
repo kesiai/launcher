@@ -397,6 +397,10 @@ func findNamedAssetURL(rel *Release, name string) (string, error) {
 //  2. {name}-{GOOS}-{arch}-binary.tar.gz（darwin 仅提供 -binary 变体）
 //  3. {name}.zip / .tar.gz（前端包与平台无关，如 kesi_admin.zip）
 func findAssetURL(rel *Release, goos, goarch string) (string, error) {
+	// 如果是前端包, 直接返回第一个文件
+	if rel.GroupName == "front" {
+		return rel.Assets[0].URL, nil
+	}
 	for _, arch := range archAliases(goarch) {
 		candidates := []string{
 			fmt.Sprintf("%s-%s-%s.zip", rel.RepoName, goos, arch),

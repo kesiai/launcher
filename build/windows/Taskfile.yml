@@ -35,7 +35,14 @@ tasks:
       - cmd: powershell -NoProfile -Command "Copy-Item -Force '{{.BIN_DIR}}/{{.UNINSTALL_OUTPUT_NAME}}' 'internal/install/windows/lite/Uninstall.exe'"
       - task: build:installer
         vars:
+          BINARY: 'windows'
           OUTPUT_NAME: "kesi_windows_{{.GOARCH}}_binary_installer.exe"
+          BUILD_MODE: "OFFLINE"
+      - task: build:installer
+        vars:
+          BINARY: 'windows_online'
+          BUILD_MODE: "ONLINE"
+          OUTPUT_NAME: "kesi_windows_{{.GOARCH}}_binary_online_installer.exe"
     vars:
       # Default to CGO_ENABLED=0 if not explicitly set
       CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
@@ -54,11 +61,20 @@ tasks:
           GOARCH: '{{.GOARCH}}'
           FRONTEND: uninstall
 
-  build:installer:
-    summary: Builds a standalone installer binary for the given variant
+  build:package:
+    summary: Package the files into Package.zip
+    status:
+      - test "{{.BUILD_MODE}}" != "OFFLINE"
     cmds:
       - cmd: cmd /c 'build\build.bat lite {{.GOOS}} {{.GOARCH}}'
       - cmd: powershell -NoProfile -Command "Compress-Archive -Path 'Assets/lite/{{.GOOS}}-{{.GOARCH}}/data', 'Assets/lite/{{.GOOS}}-{{.GOARCH}}/lib' -DestinationPath 'internal/install/windows/lite/Package.zip' -Force"
+
+  build:installer:
+    summary: Builds a standalone installer binary for the given variant
+    cmds:
+      - task: build:package
+        vars:
+          BUILD_MODE: '{{.BUILD_MODE | default "OFFLINE"}}'
       - task: build:native
         vars:
           BINARY: '{{.BINARY}}/install'
