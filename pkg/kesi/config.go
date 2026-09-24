@@ -1,7 +1,6 @@
 package kesi
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,8 +8,6 @@ import (
 	"os"
 	"regexp"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
 // ---------------------------------------------------------------------------
@@ -186,61 +183,111 @@ LiteProxy:
 	return os.WriteFile(path, []byte(cfg), 0755)
 }
 
-// UpdateYamlByPath 在 yaml.Node 树里按 "a.b.c" 路径设置值
-func UpdateYamlByPath(node *yaml.Node, path []string, value string) error {
-	if node.Kind == yaml.DocumentNode {
-		node = node.Content[0]
+// UpdateYamlFile 在 YAML 配置文件中按 "A.B.C" 点路径更新叶子键的值。
+// 行级替换目标行的值，其余内容（{占位符}、空值、注释、引号、行尾）逐字节
+// 保留——不能整文档反序列化重写：`Password: {NEW_PASSWORD}` 的裸花括号
+// 占位符是 flow mapping 语法，重序列化会改写成 {NEW_PASSWORD: 空串}，
+// 导致后续占位符替换失效。值原样写入，含 YAML 特殊字符时由调用方负责加引号。
+// 文件不存在时报错（updateFileLines 的跳过语义面向可选文件，此处文件必需）。
+func UpdateYamlFile(path string, updates map[string]string) error {
+	if _, err := os.Stat(path); err != nil {
+		return fmt.Errorf("读取 %s 失败, %w", path, err)
 	}
-
-	for i := range path {
-		if node.Kind != yaml.MappingNode {
-			return fmt.Errorf("路径 %v 不是 map", path[:i+1])
+	for key, value := range updates {
+		if err := updateYamlPath(path, strings.Split(key, "."), value); err != nil {
+			return err
 		}
-		var next *yaml.Node
-		for j := 0; j < len(node.Content); j += 2 {
-			k := node.Content[j]
-			v := node.Content[j+1]
-			if k.Value == path[i] {
-				next = v
-				break
-			}
-		}
-
-		if next == nil {
-			return fmt.Errorf("找不到 key: %s", path[i])
-		}
-		node = next
 	}
-
-	// 改最后一级的值
-	node.Value = value
-	node.Tag = "!!str" // 视类型可改成 !!int / !!bool
 	return nil
 }
 
-func UpdateYamlFile(path string, updates map[string]string) (string, bool, error) {
-	data, _ := os.ReadFile(path)
-	var root yaml.Node
-	if err := yaml.Unmarshal(data, &root); err != nil {
-		return "", false, err
+// updateYamlPath 行级更新单个点路径：逐段在父键的缩进块内定位 `Key:` 段头
+// （首段认缩进 0 的顶层键），最后一段替换行内 `:` 后的值，保留行内注释与
+// 行尾 \r。
+func updateYamlPath(path string, segments []string, value string) error {
+	// 段头行：`Key:` 后只能跟空白/注释/行尾；叶子键的值由 leafRe 解析
+	keyRe := func(seg string) *regexp.Regexp {
+		return regexp.MustCompile(`^[ \t]*` + regexp.QuoteMeta(seg) + `:[ \t]*(#.*)?\r?$`)
 	}
+	leaf := segments[len(segments)-1]
+	leafRe := regexp.MustCompile(`^([ \t]*` + regexp.QuoteMeta(leaf) + `:)([ \t]*)(.*?)([ \t]+#.*)?$`)
 
-	for key, value := range updates {
-		paths := strings.Split(key, ".")
-		if err := UpdateYamlByPath(&root, paths, value); err != nil {
-			return "", false, err
+	var pathErr error
+	err := updateFileLines(path, func(lines []string) ([]string, bool) {
+		parent, indent := -1, -1
+		for _, seg := range segments[:len(segments)-1] {
+			re := keyRe(seg)
+			root := indent < 0
+			j, ok := scanKeyLine(lines, parent+1, indent, func(line string, ind int) bool {
+				return (!root || ind == 0) && re.MatchString(line)
+			})
+			if !ok {
+				pathErr = fmt.Errorf("%s: 找不到 key: %s", path, seg)
+				return lines, false
+			}
+			parent, indent = j, indentOfLine(lines[j])
+		}
+
+		root := indent < 0
+		j, ok := scanKeyLine(lines, parent+1, indent, func(line string, ind int) bool {
+			return (!root || ind == 0) && leafRe.MatchString(strings.TrimSuffix(line, "\r"))
+		})
+		if !ok {
+			pathErr = fmt.Errorf("%s: 找不到 key: %s", path, strings.Join(segments, "."))
+			return lines, false
+		}
+		// 叶子键不能带子节点/列表项，写成标量会破坏结构
+		if _, hasChild := scanKeyLine(lines, j+1, indentOfLine(lines[j]), func(string, int) bool { return true }); hasChild {
+			pathErr = fmt.Errorf("%s: %s 不是叶子键", path, strings.Join(segments, "."))
+			return lines, false
+		}
+
+		line, trailing := strings.TrimSuffix(lines[j], "\r"), ""
+		if line != lines[j] {
+			trailing = "\r"
+		}
+		m := leafRe.FindStringSubmatch(line)
+		sep := m[2]
+		if sep == "" {
+			sep = " " // 裸 `Key:` 行补一个空格，避免 `Key:value`
+		}
+		newLine := m[1] + sep + value + m[4] + trailing
+		if newLine == lines[j] {
+			return lines, false
+		}
+		lines[j] = newLine
+		return lines, true
+	})
+	if pathErr != nil {
+		return pathErr
+	}
+	return err
+}
+
+// scanKeyLine 在父键的缩进块内查找 match 的行：从 start 起跳过空行与注释行，
+// 遇到缩进不深于 parentIndent 的内容行即块结束。parentIndent < 0 表示顶层，
+// 不设块边界（顶层键的缩进 0 由 match 自行约束）。
+func scanKeyLine(lines []string, start, parentIndent int, match func(line string, indent int) bool) (int, bool) {
+	for j := start; j < len(lines); j++ {
+		line := lines[j]
+		t := strings.TrimLeft(line, " \t")
+		if t == "" || t == "\r" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		ind := len(line) - len(t)
+		if parentIndent >= 0 && ind <= parentIndent {
+			break
+		}
+		if match(line, ind) {
+			return j, true
 		}
 	}
+	return 0, false
+}
 
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	defer enc.Close()
-
-	if err := enc.Encode(&root); err != nil {
-		return "", false, err
-	}
-	return buf.String(), false, nil
+// indentOfLine 行首空白（空格/Tab）宽度
+func indentOfLine(s string) int {
+	return len(s) - len(strings.TrimLeft(s, " \t"))
 }
 
 // updateFileLines 行级改写：fn 返回（可能修改过的）行与是否变更；未变更时不落盘。

@@ -426,13 +426,9 @@ func (d *downloadServicePackageStep) Execute(ctx context.Context, progress task.
 
 		if d.kesiDatabase != nil {
 			configFile := filepath.Join(configs.Path, "lib", "service", "kesi", "configs", "config.yaml")
-			updated, _, err := kesi.UpdateYamlFile(configFile, map[string]string{
+			if err := kesi.UpdateYamlFile(configFile, map[string]string{
 				"App.Gorm.DBType": "sqlite3",
-			})
-			if err != nil {
-				return fmt.Errorf("%s", i18n.Tf("err.common.update-config-failed", err))
-			}
-			if err := os.WriteFile(configFile, []byte(updated), 0755); err != nil {
+			}); err != nil {
 				return fmt.Errorf("%s", i18n.Tf("err.common.update-config-failed", err))
 			}
 		}
