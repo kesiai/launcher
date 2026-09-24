@@ -23,4 +23,4 @@ require (
 	golang.org/x/net v0.56.0 // indirect
 )
 
-replace github.com/a727786719/zip v0.0.0-20240704104732-16af2c5ebc09 => github.com/alexmullins/zip v0.0.0-20180717182244-4affb64b04d0
+replace github.com/alexmullins/zip => github.com/a727786719/zip v1.0.0

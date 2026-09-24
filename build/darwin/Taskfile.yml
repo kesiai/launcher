@@ -12,6 +12,7 @@ vars:
   # Multi-binary: inherit defaults from common Taskfile so callers can override.
   BINARY: 'darwin'
   APP_NAME: 'kesi_darwin_arm64'
+  BUILD_MODE: '{{.BUILD_MODE | default "offline"}}'
   FRONTEND: '{{.FRONTEND | default "install"}}'
   FRONTEND_DIR: '{{.FRONTEND_DIR | default (printf "internal/%s/assets" .FRONTEND)}}'
   GO_PACKAGE: '{{.GO_PACKAGE | default (printf "kesi/launcher/cmd/%s" .BINARY)}}'
@@ -20,6 +21,7 @@ tasks:
   build:
     summary: Builds the application
     cmds:
+      - cmd: 'echo "************ Build {{.GOOS}} {{.GOARCH}} {{.BUILD_MODE}} ************"'
       - task: '{{if eq OS "darwin"}}build:native{{else}}build:docker{{end}}'
         vars:
           GOOS: '{{.GOOS}}'
@@ -89,14 +91,12 @@ tasks:
           Build it first: wails3 task setup:docker
     cmds:
       # 便携模式没有卸载器（.app 拖入废纸篓即卸载），只编译启动器本体
-      - cmd: docker run --rm -v "{{.ROOT_DIR}}:/app" {{.DOCKER_MOUNTS}} {{if .EXTRA_TAGS}}-e EXTRA_TAGS="{{.EXTRA_TAGS}}"{{end}} {{if eq .OBFUSCATED "true"}}-e OBFUSCATED=true{{end}} {{if .GARBLE_ARGS}}-e GARBLE_ARGS="{{.GARBLE_ARGS}}"{{end}} {{.CROSS_IMAGE}} darwin {{.GOARCH}} {{.BINARY}}/install kesi_darwin_{{.GOARCH}}_binary_install
+      - cmd: docker run --rm -v "{{.ROOT_DIR}}:/app" {{.DOCKER_MOUNTS}} {{if .EXTRA_TAGS}}-e EXTRA_TAGS="{{.EXTRA_TAGS}}"{{end}} {{if eq .OBFUSCATED "true"}}-e OBFUSCATED=true{{end}} {{if .GARBLE_ARGS}}-e GARBLE_ARGS="{{.GARBLE_ARGS}}"{{end}} {{.CROSS_IMAGE}} darwin {{.GOARCH}} {{.BINARY}}/install {{.OUTPUT_NAME}}
       - cmd: docker run --rm -v "{{.ROOT_DIR}}:/app" alpine chown -R $(id -u):$(id -g) /app/bin
     vars:
       GOARCH: '{{.GOARCH}}'
-      DEFAULT_OUTPUT: '{{.BIN_DIR}}/{{.OUTPUT_NAME}}'
-      OUTPUT: '{{ .OUTPUT | default .DEFAULT_OUTPUT }}'
-      # Generate Docker volume mounts: Go module cache + go.mod replace directives
-      # Uses wails3 tool docker-mounts for cross-platform compatibility (Windows/Linux/macOS)
+      BUILD_MODE: '{{.BUILD_MODE}}'
+      OUTPUT_NAME: '{{ .OUTPUT_NAME }}'
       DOCKER_MOUNTS:
         sh: 'wails3 tool docker-mounts'
 
@@ -106,6 +106,7 @@ tasks:
       - task: build
         vars:
           BINARY: '{{.BINARY}}'
+          BUILD_MODE: '{{.BUILD_MODE}}'
           FRONTEND_DIR: '{{.FRONTEND_DIR}}'
           OUTPUT_NAME: '{{.OUTPUT_NAME}}'
           GOARCH: '{{.GOARCH}}'
@@ -113,8 +114,9 @@ tasks:
       - task: create:app:bundle
         vars:
           BINARY: '{{.BINARY}}'
+          BUILD_MODE: '{{.BUILD_MODE}}'
           FRONTEND_DIR: '{{.FRONTEND_DIR}}'
-          OUTPUT_NAME: '{{.OUTPUT_NAME}}_install'
+          OUTPUT_NAME: '{{.OUTPUT_NAME}}'
           GOARCH: '{{.GOARCH}}'
 
   package:dmg:
@@ -122,13 +124,18 @@ tasks:
     deps:
       - task: package
         vars:
-          OUTPUT_NAME: 'kesi_darwin_{{.GOARCH}}_binary'
+          BINARY: '{{.BINARY}}_{{.BUILD_MODE}}'
+          BUILD_MODE: '{{.BUILD_MODE}}'
+          OUTPUT_NAME: 'kesi_darwin_{{.GOARCH}}_{{.BUILD_MODE}}_binary'
           GOARCH: '{{.GOARCH}}'
     cmds:
       - task: create:dmg
         vars:
-          OUTPUT_NAME: 'kesi_darwin_{{.GOARCH}}_binary'
+          OUTPUT_NAME: 'kesi_darwin_{{.GOARCH}}_{{.BUILD_MODE}}_binary'
           GOARCH: '{{.GOARCH}}'
+          BUILD_MODE: '{{.BUILD_MODE}}'
+    vars:
+      BUILD_MODE: '{{.BUILD_MODE}}'
 
   create:dmg:
     summary: Creates a configurable `.dmg` from the `.app` bundle
@@ -151,26 +158,53 @@ tasks:
       DMG_WINDOW_HEIGHT: '{{.DMG_WINDOW_HEIGHT | default "380"}}'
       DMG_FILES: '{{.DMG_FILES | default ""}}'
 
-  create:app:bundle:
-    summary: Creates an `.app` bundle
+  build:offline:package:
+    summary: Package the files into Package.zip
+    status:
+      - test "{{.BUILD_MODE}}" != "offline"
     cmds:
       - cmd: 'rm -rf Assets/lite/darwin-{{.GOARCH}}/data'
       - cmd: './build/build.sh lite {{.GOOS}} {{.GOARCH}}'
       - cmd: "sed -i 's/DBType: postgres # postgres/DBType: sqlite3 # postgres/' Assets/lite/darwin-{{.GOARCH}}/lib/service/kesi/configs/config.yaml"
-      - rm -rf "{{.BIN_DIR}}/{{.APP_NAME}}.app"
-      - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
-      - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
-      - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
-      - cp -R Assets/lite/darwin-{{.GOARCH}}/* "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
-      - cp "{{.BIN_DIR}}/{{.OUTPUT_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS/kesi_darwin_binary"
-      - cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents"
-      - chmod -R 755 "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
+    vars:
+      BUILD_MODE: '{{.BUILD_MODE}}'
+      APP_NAME: '{{.APP_NAME}}'
+
+  build:offline:copy:
+    summary: Package the files into Package.zip
+    status:
+      - test "{{.BUILD_MODE}}" != "offline"
+    cmds:
+      - cmd: cp -R Assets/lite/darwin-{{.GOARCH}}/* {{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS
+    vars:
+      BUILD_MODE: '{{.BUILD_MODE}}'
+      APP_NAME: '{{.APP_NAME}}'
+
+  create:app:bundle:
+    summary: Creates an `.app` bundle
+    cmds:
+      - task: build:offline:package
+        vars:
+          BUILD_MODE: '{{.BUILD_MODE}}'
+          APP_NAME: '{{.APP_NAME}}'
+      - cmd: rm -rf "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+      - cmd: mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
+      - cmd: mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
+      - cmd: cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
+      - cmd: cp "{{.BIN_DIR}}/{{.OUTPUT_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS/kesi_darwin_binary"
+      - cmd: cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents"
+      - task: build:offline:copy
+        vars:
+          BUILD_MODE: '{{.BUILD_MODE}}'
+          APP_NAME: '{{.APP_NAME}}'
+      - cmd: chmod -R 755 "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
       - task: '{{if eq OS "darwin"}}codesign:adhoc{{else}}codesign:skip{{end}}'
       - cd "{{.BIN_DIR}}" && tar czvf "{{.APP_NAME}}.app.tar.gz" "{{.APP_NAME}}.app"
     vars:
-      APP_NAME: "kesi_{{.GOARCH}}"
+      APP_NAME: "kesi_{{.GOARCH}}_{{.BUILD_MODE }}"
       OUTPUT_NAME: '{{.OUTPUT_NAME}}'
       GOARCH: '{{.GOARCH}}'
+      BUILD_MODE: '{{.BUILD_MODE}}'
 
   codesign:adhoc:
     summary: Ad-hoc signs the app bundle (macOS only)

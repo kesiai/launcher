@@ -6,8 +6,6 @@ import (
 	"kesi/launcher/internal/install"
 )
 
-var _ install.ServiceController = (*darwinPortableService)(nil)
-
 // serviceControl 实现 install.ServiceController：darwin 便携平台两个服务
 // 进程（supervisord / operation）的运行状态查询与启停，
 // 由 darwinPortableService 嵌入。启停复用 run_services.go 的既有实现：

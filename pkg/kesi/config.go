@@ -1,6 +1,7 @@
 package kesi
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -8,6 +9,8 @@ import (
 	"os"
 	"regexp"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // ---------------------------------------------------------------------------
@@ -181,6 +184,63 @@ LiteProxy:
 	}
 	cfg := fmt.Sprintf("%s\r\n%s", string(cfgBytes), liteCfg)
 	return os.WriteFile(path, []byte(cfg), 0755)
+}
+
+// UpdateYamlByPath 在 yaml.Node 树里按 "a.b.c" 路径设置值
+func UpdateYamlByPath(node *yaml.Node, path []string, value string) error {
+	if node.Kind == yaml.DocumentNode {
+		node = node.Content[0]
+	}
+
+	for i := range path {
+		if node.Kind != yaml.MappingNode {
+			return fmt.Errorf("路径 %v 不是 map", path[:i+1])
+		}
+		var next *yaml.Node
+		for j := 0; j < len(node.Content); j += 2 {
+			k := node.Content[j]
+			v := node.Content[j+1]
+			if k.Value == path[i] {
+				next = v
+				break
+			}
+		}
+
+		if next == nil {
+			return fmt.Errorf("找不到 key: %s", path[i])
+		}
+		node = next
+	}
+
+	// 改最后一级的值
+	node.Value = value
+	node.Tag = "!!str" // 视类型可改成 !!int / !!bool
+	return nil
+}
+
+func UpdateYamlFile(path string, updates map[string]string) (string, bool, error) {
+	data, _ := os.ReadFile(path)
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		return "", false, err
+	}
+
+	for key, value := range updates {
+		paths := strings.Split(key, ".")
+		if err := UpdateYamlByPath(&root, paths, value); err != nil {
+			return "", false, err
+		}
+	}
+
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	defer enc.Close()
+
+	if err := enc.Encode(&root); err != nil {
+		return "", false, err
+	}
+	return buf.String(), false, nil
 }
 
 // updateFileLines 行级改写：fn 返回（可能修改过的）行与是否变更；未变更时不落盘。

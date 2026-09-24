@@ -1,26 +1,32 @@
 #!/usr/bin/env zsh
 
 GOARCH="$1"
+MODE="$2"
 
-if [ -z "$GOARCH" ]; then
-        echo "[Usage] build.sh [amd64|arm64]"
+if [[ -z "$GOARCH" || -z "$MODE" ]]; then
+        echo "[Usage] build.sh [amd64|arm64] [online|offline]"
         exit 1
 fi
 
-if [ ! -f "kesi_$GOARCH.app.tar.gz" ]; then
-        echo "Not found file kesi_$GOARCH.app.tar.gz"
+echo "Create DMG Package for $GOARCH $MODE"
+
+TAR_FILE="kesi_${GOARCH}_${MODE}.app.tar.gz"
+FILE="kesi_${GOARCH}_${MODE}.app"
+
+if [ ! -f "$TAR_FILE" ]; then
+        echo "Not found file $TAR_FILE"
         exit 2
 fi
 
 rm -rf /tmp/kesi
-rm -rf kesi_$GOARCH.app
+rm -rf $FILE
 
-tar zxvf "kesi_$GOARCH.app.tar.gz"
+tar zxvf "$TAR_FILE"
 
-chmod -R 755 "kesi_$GOARCH.app"
+chmod -R 755 "$FILE"
 
 mkdir /tmp/kesi
-cp -R kesi_$GOARCH.app /tmp/kesi/kesi.app
+cp -R $FILE /tmp/kesi/kesi.app
 ln -s /Applications /tmp/kesi/Applications
 
 cat << 'EOF' > /tmp/kesi/README.txt
@@ -64,7 +70,7 @@ EOF
 if [ -f "Finder_DS_Store" ]; then
   cp ./Finder_DS_Store /tmp/kesi/.DS_Store
   
-  hdiutil create -volname "Kesi" -srcfolder /tmp/kesi -ov -format UDZO kesi_darwin_${GOARCH}_binary_installer.dmg
+  hdiutil create -volname "Kesi" -srcfolder /tmp/kesi -ov -format UDZO kesi_darwin_${GOARCH}_binary_${MODE}_installer.dmg
 else
 
   hdiutil create -volname "Kesi" -srcfolder /tmp/kesi -ov -format UDRW /tmp/Kesi-temp.dmg
@@ -79,6 +85,6 @@ else
 
   hdiutil detach /Volumes/Kesi
   
-  hdiutil convert /tmp/Kesi-temp.dmg -format UDZO -o kesi_darwin_${GOARCH}_binary_installer.dmg
+  hdiutil convert /tmp/Kesi-temp.dmg -format UDZO -o kesi_darwin_${GOARCH}_binary_${MODE}_installer.dmg
 fi
 

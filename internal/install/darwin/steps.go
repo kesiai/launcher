@@ -24,15 +24,6 @@ var _ task.Step = (*envCheckStep)(nil)
 var _ task.Step = (*initServiceStep)(nil)
 var _ task.Step = (*startServiceStep)(nil)
 
-// portableSteps 返回便携模式的安装步骤列表。
-func portableSteps() []task.Step {
-	return []task.Step{
-		&envCheckStep{},
-		&initServiceStep{},
-		&startServiceStep{},
-	}
-}
-
 // installRoot 从执行器上下文取安装根目录（便携模式下即应用根目录）。
 func installRoot(ctx context.Context) string {
 	configs := ctx.Value(task.TaskConfigsCtxKey).(install.InstallConfigs)

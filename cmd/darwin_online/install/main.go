@@ -44,7 +44,7 @@ func main() {
 		Description: i18n.T("native.launcher-title"),
 		Icon:        appicon.Icon,
 		Services: []application.Service{
-			application.NewService(install.NewLauncherService(darwin.NewDarwinPortableService())),
+			application.NewService(install.NewLauncherService(darwin.NewDarwinOnlineInstallService())),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(install.Frontend),
