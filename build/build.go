@@ -194,7 +194,7 @@ func main() {
 				}
 			}
 
-			if entry.AppendLiteConfig {
+			if entry.AppendLiteConfig && *goos != "darwin" {
 				if err := appendOperationLiteConfig(filepath.Join(dest, "configs", "config.yaml")); err != nil {
 					log.Fatalf("更新 %s 的 configs/config.yaml 失败, %+v", entry.Name, err)
 				}

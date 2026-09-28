@@ -8,6 +8,7 @@ import (
 	"kesi/launcher/pkg/i18n"
 	"log"
 	"runtime"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -25,6 +26,11 @@ var (
 	tray           *application.SystemTray
 )
 
+// quitAllowed 退出放行标志（单向闩锁）：ShouldQuit 默认拦截 Dock 菜单"退出"/
+// Cmd+Q 的 terminate 并弹确认组件；确认链路（QuitApp/QuitFromTray）经
+// SetAllowQuitFn 置位后，下一次 terminate 不再拦截、直接放行退出。
+var quitAllowed atomic.Bool
+
 func init() {
 	// 注册自定义事件：绑定生成器会为已注册事件生成强类型 TS 定义。
 	// 安装进度通过 "install:progress" 事件推送 InstallProgress。
@@ -36,6 +42,8 @@ func main() {
 	install.SetEnterSystemFn(EnterSystem)
 	install.SetOpenOpsFn(OpenOpsConsole)
 	install.SetHideToTrayFn(func() { launcherWindow.Hide() })
+	// 确认后的退出（QuitApp/QuitFromTray）先放行 ShouldQuit 拦截，见 quitAllowed。
+	install.SetAllowQuitFn(func() { quitAllowed.Store(true) })
 
 	app := application.New(application.Options{
 		Name: "KESI",
@@ -56,12 +64,32 @@ func main() {
 			// 拦截钩子的关闭路径都会连带杀掉平台服务。退出统一走托盘菜单。
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
-		// 真正退出（托盘"退出"/Cmd+Q）时停止平台服务；隐藏到托盘不触发
-		// （OnShutdown 在 wails 生命周期中最先且阻塞执行，覆盖所有退出路径）。
+		// 真正退出（托盘"退出"/确认后的 Dock 退出/Cmd+Q）时停止平台服务；
+		// 隐藏到托盘不触发（OnShutdown 在 wails 生命周期中最先且阻塞执行，
+		// 覆盖所有退出路径）。
 		OnShutdown: func() {
 			if err := darwin.StopPlatformServices(darwin.AppRoot()); err != nil {
 				log.Printf("退出时停止平台服务: %v", err)
 			}
+		},
+		// Dock 菜单"退出"/Cmd+Q 走 NSApplication terminate: 路径，不经过窗口
+		// 关闭钩子，也不经过托盘菜单 —— 在 ShouldQuit 里拦截：先取消本次退出，
+		// 弹出与托盘退出相同的 web 确认组件（"launcher:quit-confirm"，附带确认
+		// 前窗口是否可见的标记），确认后前端先 StopServices 再 QuitFromTray：
+		// 置位放行标志后 Quit 正式退出。
+		// 注意：本回调在主线程同步执行，不能直接调窗口/事件 API（都会经
+		// InvokeSync 派回主线程等待执行，死锁），弹窗动作放 goroutine。
+		// 强制退出不走 terminate: 路径，系统直接杀进程，无法拦截。
+		ShouldQuit: func() bool {
+			if quitAllowed.Load() {
+				return true
+			}
+			go func() {
+				wasVisible := launcherWindow.IsVisible()
+				_ = BackToLauncher()
+				application.Get().Event.Emit("launcher:quit-confirm", wasVisible)
+			}()
+			return false
 		},
 	})
 

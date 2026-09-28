@@ -23,6 +23,7 @@ var (
 	openOpsFn     func() error
 	hideToTrayFn  func()
 	uninstallFn   func() (InstallResult, error)
+	allowQuitFn   func()
 )
 
 // SetEnterSystemFn 注入"进入系统"的窗口处理函数（显示系统窗口并隐藏启动器）。
@@ -38,6 +39,14 @@ func SetOpenOpsFn(fn func() error) {
 // SetHideToTrayFn 注入"隐藏到托盘"的窗口处理函数（用户在关闭确认组件中点击确认后调用）。
 func SetHideToTrayFn(fn func()) {
 	hideToTrayFn = fn
+}
+
+// SetAllowQuitFn 注入"放行退出"函数：darwin 入口用 Options.ShouldQuit 拦截
+// Dock/Cmd+Q 退出弹确认组件，确认后的退出（QuitApp/QuitFromTray）必须先经
+// 此函数解除拦截，否则 application.Quit 触发的 terminate 会被再次拦下。
+// 其它平台不注入（空操作）。
+func SetAllowQuitFn(fn func()) {
+	allowQuitFn = fn
 }
 
 // SetUninstallFn 注入卸载处理函数（启动独立卸载器并退出启动器）。

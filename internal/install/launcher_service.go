@@ -316,6 +316,10 @@ func (s *LauncherService) UninstallSystem() (InstallResult, error) {
 
 // QuitApp 退出启动器。
 func (s *LauncherService) QuitApp() error {
+	// 先放行 darwin 入口的 ShouldQuit 拦截（未注入时为空操作）
+	if allowQuitFn != nil {
+		allowQuitFn()
+	}
 	application.Get().Quit()
 	return nil
 }
@@ -334,6 +338,10 @@ func (s *LauncherService) QuitFromTray() error {
 		if err := s.StopServices(); err != nil {
 			slog.Warn(fmt.Sprintf("退出前停止平台服务失败, %+v", err))
 		}
+	}
+	// 先放行 darwin 入口的 ShouldQuit 拦截（未注入时为空操作）
+	if allowQuitFn != nil {
+		allowQuitFn()
 	}
 	application.Get().Quit()
 	return nil
