@@ -30,10 +30,10 @@ var _ task.Step = (*unpackFileStep)(nil)
 type PrepareOnlinePackageStep struct {
 	DataFilename string
 	// lib 的版本号
-	LibVersion     string
-	LibFilename    string
-	AppendLiteMode bool
-	KesiDatabase   *string
+	LibVersion   string
+	LibFilename  string
+	LiteMode     bool
+	KesiDatabase *string
 }
 
 func (p *PrepareOnlinePackageStep) Name() string {
@@ -130,9 +130,9 @@ func (p *PrepareOnlinePackageStep) Execute(ctx context.Context, progress task.Pr
 
 	// 3. 下载 kesi 服务安装包
 	d4 := downloadServicePackageStep{
-		serviceName:    "operation",
-		appendLiteMode: p.AppendLiteMode,
-		unzipDir:       filepath.Join("lib", "operation"),
+		serviceName: "operation",
+		liteMode:    p.LiteMode,
+		unzipDir:    filepath.Join("lib", "operation"),
 	}
 	if err := d4.Before(ctx); err != nil {
 		return fmt.Errorf("%s", i18n.Tf("err.common.prepare-extract-failed", err))
@@ -200,7 +200,7 @@ func (p *PrepareOnlinePackageStep) Execute(ctx context.Context, progress task.Pr
 	if err := d6.Before(ctx); err != nil {
 		return fmt.Errorf("%s", i18n.Tf("err.common.prepare-extract-failed", err))
 	}
-	if err := d6.Execute(ctx, sub(i18n.Tf("sub.download-package", "kesi"), 0.8, 0.9)); err != nil {
+	if err := d6.Execute(ctx, sub(i18n.Tf("sub.download-package", "kesi-admin"), 0.8, 0.9)); err != nil {
 		return err
 	}
 	if err := d6.After(ctx); err != nil {
@@ -216,10 +216,27 @@ func (p *PrepareOnlinePackageStep) Execute(ctx context.Context, progress task.Pr
 	if err := d7.Before(ctx); err != nil {
 		return fmt.Errorf("%s", i18n.Tf("err.common.prepare-extract-failed", err))
 	}
-	if err := d7.Execute(ctx, sub(i18n.Tf("sub.download-package", "kesi"), 0.9, 1.0)); err != nil {
+	if err := d7.Execute(ctx, sub(i18n.Tf("sub.download-package", "kesi-operation"), 0.9, 0.95)); err != nil {
 		return err
 	}
 	if err := d7.After(ctx); err != nil {
+		return fmt.Errorf("%s", i18n.Tf("err.common.prepare-extract-failed", err))
+	}
+
+	// 下载 i18n-errors
+	d8 := downloadServicePackageStep{
+		serviceName:    "i18n-errcode",
+		unzipDir:       "i18n-errcode",
+		platform:       new("windows-x86_64"),
+		ignorePlatform: false,
+	}
+	if err := d8.Before(ctx); err != nil {
+		return fmt.Errorf("%s", i18n.Tf("err.common.prepare-extract-failed", err))
+	}
+	if err := d8.Execute(ctx, sub(i18n.Tf("sub.download-package", "i18n"), 0.95, 1.0)); err != nil {
+		return err
+	}
+	if err := d8.After(ctx); err != nil {
 		return fmt.Errorf("%s", i18n.Tf("err.common.prepare-extract-failed", err))
 	}
 
@@ -312,8 +329,9 @@ func (d *downloadFileStep) Finally(ctx context.Context, success bool) {
 type downloadServicePackageStep struct {
 	serviceName    string
 	unzipDir       string
-	appendLiteMode bool
+	liteMode       bool
 	ignorePlatform bool
+	platform       *string
 	kesiDatabase   *string
 }
 
@@ -348,6 +366,8 @@ func (d *downloadServicePackageStep) Execute(ctx context.Context, progress task.
 	osArch := fmt.Sprintf("%s-%s", runtime.GOOS, runtime.GOARCH)
 	if runtime.GOARCH == "amd64" {
 		osArch = fmt.Sprintf("%s-x86_64", runtime.GOOS)
+	} else if runtime.GOARCH == "arm64" {
+		osArch = fmt.Sprintf("%s-aarch64", runtime.GOOS)
 	}
 
 	var downloadUrl string
@@ -356,6 +376,14 @@ func (d *downloadServicePackageStep) Execute(ctx context.Context, progress task.
 		filename = release.Assets[0].Name
 		downloadUrl = release.Assets[0].Url
 	} else {
+		if d.platform != nil && *d.platform != "" {
+			osArch = *d.platform
+		}
+
+		if d.liteMode {
+			osArch = osArch + "-binary"
+		}
+
 		for _, asset := range release.Assets {
 			if strings.Contains(asset.Name, osArch) {
 				filename = asset.Name
@@ -433,14 +461,14 @@ func (d *downloadServicePackageStep) Execute(ctx context.Context, progress task.
 			}
 		}
 	case "operation":
-		if d.appendLiteMode {
-			if err := kesi.UpdateExtraConfigPath(filepath.Join(configs.Path, "lib", "operation", "configs", "config.yaml")); err != nil {
-				return fmt.Errorf("%s", i18n.Tf("err.common.update-config-failed", err))
-			}
-			if err := kesi.AppendOperationLiteConfig(filepath.Join(configs.Path, "lib", "operation", "configs", "config.yaml")); err != nil {
-				return fmt.Errorf("%s", i18n.Tf("err.common.update-config-failed", err))
-			}
+		if d.liteMode {
+
 		}
+	case "i18n-errcode":
+		if err := utils.CopyFiles(filepath.Join(configs.Path, "i18n-errcode", "i18n"), filepath.Join(configs.Path, "data", "i18n")); err != nil {
+			return fmt.Errorf("%s", i18n.Tf("err.common.prepare-extract-failed", err))
+		}
+		_ = os.RemoveAll(filepath.Join(configs.Path, "i18n-errcode"))
 	}
 	return nil
 }

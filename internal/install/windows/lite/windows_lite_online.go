@@ -24,10 +24,10 @@ func NewWindowsLiteOnlineService() install.InstallService {
 		steps: []task.Step{
 			&envCheckStep{},
 			&common.PrepareOnlinePackageStep{
-				DataFilename:   "data.zip",
-				LibVersion:     "v1.0.0",
-				LibFilename:    "lib.zip",
-				AppendLiteMode: true,
+				DataFilename: "data.zip",
+				LibVersion:   "v1.0.0",
+				LibFilename:  "lib.zip",
+				LiteMode:     true,
 			},
 			&initServiceStep{},
 			&releaseUninstallerStep{},

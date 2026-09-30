@@ -84,7 +84,7 @@ type PkgEntry struct {
 	Asset            string `yaml:"asset"`
 	Subdir           string `yaml:"subdir"`
 	UpdateConfigPath bool   `yaml:"updateConfigPath"`
-	AppendLiteConfig bool   `yaml:"appendLiteConfig"`
+	LiteMode         bool   `yaml:"liteMode"`
 }
 
 // ---------------------------------------------------------------------------
@@ -165,7 +165,7 @@ func main() {
 					log.Fatalf("定位 %s %s 的资产 '%s' 失败, %+v", entry.Name, rel.TagName, entry.Asset, err)
 				}
 			} else {
-				assetURL, err = findAssetURL(rel, *goos, *goarch)
+				assetURL, err = findAssetURL(rel, *goos, *goarch, entry.LiteMode)
 				if err != nil {
 					log.Fatalf("定位 %s %s 的 %s/%s 资产失败, %+v", entry.Name, rel.TagName, *goos, *goarch, err)
 				}
@@ -190,12 +190,6 @@ func main() {
 			// 更新 ExtraConfig.ConfigPath（如 operation 的 configs/config.yaml）
 			if entry.UpdateConfigPath {
 				if err := updateExtraConfigPath(filepath.Join(dest, "configs", "config.yaml")); err != nil {
-					log.Fatalf("更新 %s 的 configs/config.yaml 失败, %+v", entry.Name, err)
-				}
-			}
-
-			if entry.AppendLiteConfig && *goos != "darwin" {
-				if err := appendOperationLiteConfig(filepath.Join(dest, "configs", "config.yaml")); err != nil {
 					log.Fatalf("更新 %s 的 configs/config.yaml 失败, %+v", entry.Name, err)
 				}
 			}
@@ -396,24 +390,20 @@ func findNamedAssetURL(rel *Release, name string) (string, error) {
 //  1. {name}-{GOOS}-{arch}.zip / .tar.gz（标准平台包）
 //  2. {name}-{GOOS}-{arch}-binary.tar.gz（darwin 仅提供 -binary 变体）
 //  3. {name}.zip / .tar.gz（前端包与平台无关，如 kesi_admin.zip）
-func findAssetURL(rel *Release, goos, goarch string) (string, error) {
+func findAssetURL(rel *Release, goos, goarch string, liteMode bool) (string, error) {
 	// 如果是前端包, 直接返回第一个文件
 	if rel.GroupName == "front" {
 		return rel.Assets[0].URL, nil
 	}
+
 	for _, arch := range archAliases(goarch) {
-		candidates := []string{
-			fmt.Sprintf("%s-%s-%s.zip", rel.RepoName, goos, arch),
-			fmt.Sprintf("%s-%s-%s.tar.gz", rel.RepoName, goos, arch),
-			fmt.Sprintf("%s-%s-%s-binary.tar.gz", rel.RepoName, goos, arch),
-			rel.RepoName + ".zip",
-			rel.RepoName + ".tar.gz",
+		osArch := fmt.Sprintf("%s-%s", goos, arch)
+		if liteMode {
+			osArch = osArch + "-binary"
 		}
-		for _, name := range candidates {
-			for _, asset := range rel.Assets {
-				if asset.Name == name && asset.URL != "" {
-					return asset.URL, nil
-				}
+		for _, asset := range rel.Assets {
+			if strings.Contains(asset.Name, osArch) && asset.URL != "" {
+				return asset.URL, nil
 			}
 		}
 	}

@@ -336,6 +336,7 @@ func replaceConfigFiles(libDir string, creds Credentials) error {
 			file: filepath.Join(libDir, "operation", "configs", "config.yaml"),
 			replaces: map[string]string{
 				"{OPERATION_API_KEY}": creds.OperationAPIKey,
+				"{NEW_SIGNING_KEY}":   creds.SigningKey,
 				"{SCRIPT_DIR}":        scriptDir,
 			},
 		},
